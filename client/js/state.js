@@ -16,7 +16,7 @@ class State {
   constructor( loadData ) {
     this.Clients = [];  // Array is primary storage for clients
     // Index of the client that OWNS the one Booking (carousel attachment).
-    // Exactly one owner at all times; the Booker checkbox transfers it.
+    // Exactly one owner at all times; the Book checkbox transfers it.
     this.bookingOwnerIndex = 0;
     this.Booking = {};
     this.Config = {};
@@ -34,7 +34,7 @@ class State {
 
   /**
    * Backward compatibility getter - returns the booking OWNER
-   * Booker, parsers, PDF, Calendar, Save all use state.Client (singular);
+   * Book, parsers, PDF, Calendar, Save all use state.Client (singular);
    * following bookingOwnerIndex here means they all track the checkbox
    * owner automatically with zero changes at the call sites.
    */
@@ -50,7 +50,7 @@ class State {
 
   /**
    * Backward compatibility setter - sets the booking OWNER
-   * Booker and parsers write to state.Client
+   * Book and parsers write to state.Client
    */
   set Client(data) {
     if (this.bookingOwnerIndex >= this.Clients.length) {
@@ -231,7 +231,7 @@ class State {
 
   /**
    * Load STATE from chrome storage - that will be most recent copy
-   * Does NOT load Config from DB - that should only happen in Booker page
+   * Does NOT load Config from DB - that should only happen in Book page
    */
   async load() {
 
@@ -242,9 +242,32 @@ class State {
 
   /**
    * Load Config data from DB
-   * Only called by Booker page when it needs Config data for PDF generation
+   * Only called by Book page when it needs Config data for PDF generation
    * If Config not found, let the caller assign its own defaults
    */
+  /**
+   * (Re)load business identity from DOCS/VALUE_PROP.md and hydrate Config.
+   * Single source for both sidebar init and the Startup reload button, so a
+   * VALUE_PROP edit is picked up on reload without reinstalling the extension.
+   */
+  async reloadBusinessIdentity(leedzConfig) {
+    const { loadValuePropIdentity } = await import(chrome.runtime.getURL('js/utils/ValuePropLoader.js'));
+    this.BusinessIdentity = await loadValuePropIdentity(leedzConfig);
+    const bi = this.BusinessIdentity;
+    if (bi) {
+      Object.assign(this.Config, {
+        companyName: bi.companyName || bi.sellerName,
+        companyEmail: bi.companyEmail,
+        companyPhone: bi.companyPhone,
+        contactHandle: bi.contactHandle,
+        ...bi.invoice,
+        invoiceName: (bi.invoice && bi.invoice.invoiceName) || bi.companyName || bi.sellerName,
+        includeTerms: !!(bi.invoice && bi.invoice.terms)
+      });
+    }
+    return bi;
+  }
+
   async loadConfigFromDB() {
 
 
@@ -286,7 +309,7 @@ class State {
    * Last-resort name deduction: a client with an email but no name gets the
    * email local-part as name ("kimberly@kgeventagency.com" -> "kimberly").
    * Kills the name-NOT-NULL save failure without ever blocking a save.
-   * Called by Booker before save and render.
+   * Called by Book before save and render.
    */
   applyNameFallbacks() {
     this.Clients.forEach(c => {
@@ -461,7 +484,7 @@ export function mergePageData(state, parsedData) {
     });
   }
 
-  // Multi-client capture: adopt parsed clients past the primary so the Booker
+  // Multi-client capture: adopt parsed clients past the primary so the Book
   // carousel can page through everyone found. Dedup by email; owner unchanged.
   if (Array.isArray(parsedData.Clients) && parsedData.Clients.length > 1) {
     const seen = new Set(

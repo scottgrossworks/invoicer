@@ -1,5 +1,5 @@
 /**
- * Outreach - THE consolidated email page (Outreach + Respond + Thank You).
+ * Write - THE consolidated email page (outreach + respond + thank-you).
  *
  * Extends DataPage: parses the open email thread in the background
  * (non-blocking) and shows a compact client/booking table.
@@ -24,11 +24,12 @@ import { DataPage } from './DataPage.js';
 import { DateTimeUtils } from '../utils/DateTimeUtils.js';
 import { log, logError, showToast } from '../logging.js';
 import { PageUtils } from '../utils/Page_Utils.js';
+import { loadPromptFile, fillPrompt } from '../utils/PromptLoader.js';
 
-export class Outreach extends DataPage {
+export class Write extends DataPage {
 
   constructor(state) {
-    super('outreach', state);
+    super('write', state);
 
     // Compact display: who + what + when + where
     this.displayFields = [
@@ -47,13 +48,13 @@ export class Outreach extends DataPage {
   }
 
   /**
-   * Initialize outreach page (called once on app startup)
+   * Initialize Write page (called once on app startup)
    * Note: Settings/reload button handlers are in sidebar.js:setupHeaderButtons()
    */
   async initialize() {
-    const clearBtn = document.getElementById('clearOutreachBtn');
-    const writeBtn = document.getElementById('writeOutreachBtn');
-    const emailBtn = document.getElementById('emailOutreachBtn');
+    const clearBtn = document.getElementById('clearWriteBtn');
+    const writeBtn = document.getElementById('writeBtn');
+    const emailBtn = document.getElementById('emailWriteBtn');
 
     if (clearBtn) clearBtn.addEventListener('click', () => this.clear());
     if (writeBtn) writeBtn.addEventListener('click', () => this.onWrite());
@@ -64,7 +65,12 @@ export class Outreach extends DataPage {
    * DataPage hook: Run full parse (LLM extraction)
    */
   async fullParse() {
-    await this.reloadParser({ forceFullParse: true });
+    const result = await this.reloadParser({ forceFullParse: true });
+    if (result?.failed) {
+      // Propagate the real outcome (no thread open / AI failure) so DataPage
+      // shows that message instead of a green "Page parsed successfully".
+      return { success: false, error: result.error, severity: result.severity };
+    }
     return { success: true, data: this.state.toObject() };
   }
 
@@ -77,7 +83,7 @@ export class Outreach extends DataPage {
       Object.assign(this.state.Client, stateData.Client || {});
       Object.assign(this.state.Booking, stateData.Booking || {});
     }
-    this.populateOutreachTable();
+    this.populateWriteTable();
   }
 
   /**
@@ -105,7 +111,7 @@ export class Outreach extends DataPage {
       });
     }
 
-    this.populateOutreachTable();
+    this.populateWriteTable();
   }
 
   /**
@@ -121,7 +127,7 @@ export class Outreach extends DataPage {
       Object.assign(this.state.Booking, parseResult.data.Booking);
     }
 
-    this.populateOutreachTable();
+    this.populateWriteTable();
   }
 
   /**
@@ -129,7 +135,7 @@ export class Outreach extends DataPage {
    */
   updateFromState(state) {
     this.state = state;
-    this.populateOutreachTable();
+    this.populateWriteTable();
   }
 
   /**
@@ -138,7 +144,7 @@ export class Outreach extends DataPage {
    */
   clear() {
     this.draft = '';
-    const box = document.getElementById('draftTextarea-outreach');
+    const box = document.getElementById('draftTextarea-write');
     if (box) box.value = '';
     log('Draft cleared');
   }
@@ -156,13 +162,13 @@ export class Outreach extends DataPage {
   showLoadingSpinner() {
     super.showLoadingSpinner();
 
-    const table = document.getElementById('outreach_table');
+    const table = document.getElementById('write_table');
     if (table) table.style.display = 'none';
 
-    const draftSection = document.getElementById('draft-section-outreach');
+    const draftSection = document.getElementById('draft-section-write');
     if (draftSection) draftSection.style.display = 'none';
 
-    const buttonWrapper = document.getElementById('outreach-buttons');
+    const buttonWrapper = document.getElementById('write-buttons');
     if (buttonWrapper) buttonWrapper.style.display = 'none';
   }
 
@@ -172,31 +178,31 @@ export class Outreach extends DataPage {
   hideLoadingSpinner() {
     super.hideLoadingSpinner();
 
-    const table = document.getElementById('outreach_table');
+    const table = document.getElementById('write_table');
     if (table) table.style.display = 'table';
 
-    const draftSection = document.getElementById('draft-section-outreach');
+    const draftSection = document.getElementById('draft-section-write');
     if (draftSection) draftSection.style.display = 'block';
 
-    const buttonWrapper = document.getElementById('outreach-buttons');
+    const buttonWrapper = document.getElementById('write-buttons');
     if (buttonWrapper) buttonWrapper.style.display = 'flex';
   }
 
   /**
    * Populate the compact client/booking table + Draft box
    */
-  populateOutreachTable() {
-    const tbody = document.getElementById('outreach_tbody');
-    const table = document.getElementById('outreach_table');
+  populateWriteTable() {
+    const tbody = document.getElementById('write_tbody');
+    const table = document.getElementById('write_table');
     if (!tbody || !table) return;
 
     tbody.innerHTML = '';
 
     // Green styling if client from DB
     if (this.clientFromDB || this.state.Client._fromDB) {
-      table.classList.add('outreach-table-from-db');
+      table.classList.add('write-table-from-db');
     } else {
-      table.classList.remove('outreach-table-from-db');
+      table.classList.remove('write-table-from-db');
     }
 
     this.displayFields.forEach(field => {
@@ -260,7 +266,7 @@ export class Outreach extends DataPage {
     });
 
     // Draft box - keep whatever the user typed / LLM generated
-    const box = document.getElementById('draftTextarea-outreach');
+    const box = document.getElementById('draftTextarea-write');
     if (box) {
       box.value = this.draft || '';
       if (!box.dataset.handlerWired) {
@@ -278,24 +284,24 @@ export class Outreach extends DataPage {
    * (The full-page spinner is reserved for the initial parse workflow.)
    */
   _showWriteSpinner() {
-    const spinner = document.getElementById('loading_spinner_outreach');
+    const spinner = document.getElementById('loading_spinner_write');
     if (spinner) {
       // Move spinner below the table (it sits above it in the static HTML)
       spinner.parentElement.appendChild(spinner);
       spinner.style.display = 'block';
     }
-    const draftSection = document.getElementById('draft-section-outreach');
+    const draftSection = document.getElementById('draft-section-write');
     if (draftSection) draftSection.style.display = 'none';
-    const buttonWrapper = document.getElementById('outreach-buttons');
+    const buttonWrapper = document.getElementById('write-buttons');
     if (buttonWrapper) buttonWrapper.style.display = 'none';
   }
 
   _hideWriteSpinner() {
-    const spinner = document.getElementById('loading_spinner_outreach');
+    const spinner = document.getElementById('loading_spinner_write');
     if (spinner) spinner.style.display = 'none';
-    const draftSection = document.getElementById('draft-section-outreach');
+    const draftSection = document.getElementById('draft-section-write');
     if (draftSection) draftSection.style.display = 'block';
-    const buttonWrapper = document.getElementById('outreach-buttons');
+    const buttonWrapper = document.getElementById('write-buttons');
     if (buttonWrapper) buttonWrapper.style.display = 'flex';
   }
 
@@ -305,22 +311,26 @@ export class Outreach extends DataPage {
    */
   async onWrite() {
     try {
-      const box = document.getElementById('draftTextarea-outreach');
+      const box = document.getElementById('draftTextarea-write');
       const hint = (box ? box.value : this.draft || '').trim();
 
       this._showWriteSpinner();
       log('Writing draft...');
 
-      const prompt = this.buildWritePrompt(hint);
+      const prompt = await this.buildWritePrompt(hint);
       const text = await PageUtils.sendLLMRequest(prompt);
 
       if (!text) {
-        showToast('Failed to generate draft', 'error');
+        // sendLLMRequest already showed a specific error toast (bad key, model
+        // not found, rate limit, ...) - do not overwrite it with a generic one.
+        log('Draft generation failed - see the error above');
         return;
       }
 
-      // Generated draft replaces the hint - user can edit or re-Write
-      this.draft = text.trim();
+      // Generated draft replaces the hint - user can edit or re-Write.
+      // stripBannedDashes is the procedural backstop for the prompt's no-dash
+      // rule: em/en dashes and "--" become commas no matter what the model did.
+      this.draft = PageUtils.stripBannedDashes(text).trim();
       if (box) box.value = this.draft;
 
       log('Draft ready - edit it, press Write to refine, or Email to send');
@@ -336,7 +346,7 @@ export class Outreach extends DataPage {
    * EMAIL: send the Draft box contents to Gmail compose on this thread
    */
   async onEmail() {
-    const box = document.getElementById('draftTextarea-outreach');
+    const box = document.getElementById('draftTextarea-write');
     const body = (box ? box.value : this.draft || '').trim();
 
     if (!body) {
@@ -363,7 +373,7 @@ export class Outreach extends DataPage {
       }
 
       chrome.tabs.sendMessage(tabs[0].id, {
-        action: 'openOutreach',
+        action: 'openWrite',
         clientEmail: this.state.Client.email,
         clientName: clientName,
         subject: subject,
@@ -389,12 +399,17 @@ export class Outreach extends DataPage {
   }
 
   /**
-   * Build the Write prompt: user hint + known Client/Booking facts +
-   * VALUE_PROP business identity, synthesized into one email draft.
-   * @param {string} hint - Draft box contents (may be empty)
+   * Build the WRITE prompt from WRITE_PROMPT.json (prompts are never hardcoded
+   * in JS - edit the JSON to tune the prose). One smart COMPOSE mode: the model
+   * keeps the details the user provided and fleshes out terse phrases, using its
+   * own judgment about length and depth.
+   * @param {string} hint - Draft window contents (may be empty)
+   * @returns {Promise<string>} complete prompt
    */
-  buildWritePrompt(hint) {
+  async buildWritePrompt(hint) {
+    const P = await loadPromptFile('js/pages/WRITE_PROMPT.json');
     const businessInfo = PageUtils.extractBusinessInfo(this.state.Config);
+    const bi = this.state.BusinessIdentity || {};
     const identityBlocked = this.state.isIdentityBlocked();
 
     const c = this.state.Client;
@@ -430,33 +445,30 @@ ${businessInfo.businessEmail} | ${businessInfo.businessPhone}
 ${businessInfo.businessWebsite || ''}
 ${businessInfo.contactHandle || ''}`;
 
-    const signatureExample = PageUtils.buildSignatureBlock(businessInfo, 'Scott');
+    // Signature: the literal VALUE_PROP ### Signature block when present,
+    // else assembled from identity fields (seller's first name, never hardcoded).
+    const sellerFirstName = (bi.sellerName || '').trim().split(/\s+/)[0] || '';
+    const signature = (bi.signature && bi.signature.trim())
+      ? bi.signature.trim()
+      : PageUtils.buildSignatureBlock(businessInfo, sellerFirstName);
 
-    return `ROLE: Draft one client email for a service business, following the user's instruction below.
+    // One smart COMPOSE mode: the model uses its judgment to keep details the
+    // user provided and flesh out terse phrases (user preference 2026-11-22).
+    const words = hint ? hint.trim().split(/\s+/).filter(Boolean).length : 0;
+    const modeInstructions = fillPrompt(P.modeCompose.lines, { words });
 
-USER INSTRUCTION (a hint like "thank Cindy for the party", "say I'm available", "decline but offer to find another provider" - OR a full draft to refine):
-${hint || '(none given - write a brief professional outreach introducing the business to this client)'}
-
-KNOWN CLIENT:
-${clientLines}
-
-KNOWN BOOKING:
-${bookingLines}
-
-BUSINESS IDENTITY (from VALUE_PROP):
-${businessBlock}
-
-INSTRUCTIONS:
-1. Synthesize the user instruction with the known client/booking facts into one plausible, warm, professional email (3-6 concise sentences).
-2. Use ONLY facts listed above - NEVER invent names, dates, rates, or services.
-3. If the business identity is missing or lacks information needed to follow the instruction, SAY SO plainly at the top of your reply instead of inventing details.
-4. If the instruction is to decline and offer to find another provider, politely decline and ask for any event details still unknown above (date, time, location, budget) so a referral can be arranged.
-5. If the user gave a full draft, refine it - keep their voice and intent.
-6. ${PageUtils.getEmailFormattingInstructions()}
-7. DO NOT include a subject line.
-8. Return ONLY the email body text, no explanations.
-
-End the email with this signature block:
-${signatureExample}`;
+    return fillPrompt(P.system.lines, {
+      modeInstructions,
+      hint: hint || '(none given)',
+      client: clientLines,
+      booking: bookingLines,
+      business: businessBlock,
+      pitch: (bi.pitch || '').trim() || '(no pitch provided)',
+      sample: (bi.sampleOutreach || '').trim() || '(no sample provided - use a warm, professional tone)',
+      forbidden: (Array.isArray(bi.forbiddenPhrases) && bi.forbiddenPhrases.length)
+        ? bi.forbiddenPhrases.join('; ')
+        : '(none listed)',
+      signature
+    });
   }
 }

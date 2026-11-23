@@ -1,8 +1,5 @@
 {
-  "_comment": "Prompt for the Outreach page WRITE button (consumer: Outreach.js buildWritePrompt). The LLM drafts one client-facing email for the seller. Placeholders in system.lines: {modeInstructions} (filled from modeCleanup/modeCreative below), {hint} (Draft window contents), {client} {booking} (known facts), {business} (VALUE_PROP identity block), {pitch} (VALUE_PROP THE PITCH), {sample} (VALUE_PROP Sample Email - voice/tone reference), {forbidden} (VALUE_PROP FORBIDDEN PHRASES), {signature} (literal signature block). OUTPUT CONTRACT: the model returns ONLY the email body text - no subject line, no markdown, no commentary. A procedural dash filter (PageUtils.stripBannedDashes) runs on the output afterward as a hard backstop.",
-
-  "cleanupWordThreshold": 50,
-  "_comment_threshold": "Draft-window word count at or above which the LLM switches from CREATIVE (flesh out a short hint) to CLEANUP (edit the user's substantial draft, preserve their facts). Tune freely.",
+  "_comment": "Prompt for the Write button (consumer: Write.js/Outreach.js buildWritePrompt). The LLM drafts one client-facing email for the seller. Single mode: COMPOSE - it always rewrites the user's notes into a coherent email while keeping every fact they gave (user preference 2026-11-22; there is no verbatim/cleanup mode). Placeholders in system.lines: {modeInstructions} (filled from modeCompose below), {hint} (Draft window contents), {client} {booking} (known facts), {business} (VALUE_PROP identity block), {pitch} (VALUE_PROP THE PITCH), {sample} (VALUE_PROP Sample Email - voice/tone reference), {forbidden} (VALUE_PROP FORBIDDEN PHRASES), {signature} (literal signature block). OUTPUT CONTRACT: the model returns ONLY the email body text - no subject line, no markdown, no commentary. A procedural dash filter (PageUtils.stripBannedDashes) runs on the output afterward as a hard backstop.",
 
   "system": {
     "lines": [
@@ -45,25 +42,15 @@
     ]
   },
 
-  "modeCleanup": {
-    "_comment": "Used when the Draft window holds a SUBSTANTIAL draft (>= cleanupWordThreshold words). The user wrote that text for a reason - they want THEIR facts presented nicely, not replaced.",
+  "modeCompose": {
+    "_comment": "The ONLY mode. Always rewrite the user's notes into a coherent, polished email while keeping every fact they gave. Never a verbatim copy, never a summary that drops details.",
     "lines": [
-      "MODE - EDIT, DO NOT REWRITE: The user wrote a substantial draft ({words} words). Your job is editing, not authoring:",
-      "- PRESERVE every fact, detail, name, number, and intention in their text. Do not drop, summarize, or replace their content, and do not add new claims of your own.",
-      "- Fix spelling, punctuation, capitalization, and paragraph breaks. Smooth grammar where it is clearly broken.",
-      "- Keep the user's voice and phrasing wherever it already reads well.",
-      "- You may reorder a sentence only when it is plainly out of place, never to impose your own structure."
-    ]
-  },
-
-  "modeCreative": {
-    "_comment": "Used when the Draft window holds only a short hint (< cleanupWordThreshold words), e.g. 'thank Cindy for the party' or 'decline but offer referral'.",
-    "lines": [
-      "MODE - COMPOSE: The user gave only a brief hint ({words} words). Your job is writing the full email:",
-      "- Infer the most likely intent from the hint plus the known client/booking facts (introduction, availability, booking confirmation, thank-you, or decline-with-referral).",
-      "- Write a complete, warm, professional email of 3-6 concise sentences in the seller's voice.",
-      "- If the intent is to decline and refer, politely decline and ask for any event details still unknown above (date, time, location, budget) so a referral can be arranged.",
-      "- If no hint was given at all, write a brief professional outreach introducing the business to this client."
+      "MODE - COMPOSE: Turn the user's input ({words} words) into one complete, coherent, polished email in the seller's voice, ready to send to a CLIENT. Use your judgment about how much to write.",
+      "- Include EVERY fact, detail, name, number, date, and intention the user gave. Do not drop any of their points, do not summarize them away, and do not invent anything not stated above.",
+      "- Where the user wrote full sentences or specific details, keep their substance and polish the wording. Where they wrote only terse phrases or shorthand, expand them into complete, natural client-facing sentences.",
+      "- Judge the length from the input: a one-line hint becomes a short note; detailed notes become a fuller email. Say everything that needs saying and nothing more - never pad, never summarize away a detail they provided.",
+      "- If the intent is to decline and refer, politely decline and ask for any still-unknown event details (date, time, location, budget).",
+      "- If the user gave no input at all, write a brief professional outreach introducing the business to this client."
     ]
   }
 }

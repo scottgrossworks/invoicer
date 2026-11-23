@@ -246,14 +246,17 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     });
   }
 
-  // Open outreach compose window in Gmail (NEW email, not reply)
+  // Reply INLINE on the open thread; only cold outreach (no thread open, so no
+  // Reply button) opens a new compose window. Hardcoding 'compose' opened a
+  // second blank window even when replying to a thread.
   if (msg.action === 'openWrite') {
+    const threadOpen = !!document.querySelector('[aria-label="Reply"]');
     return handleGmailComposeAction(msg, reply, {
-      mode: 'compose',
+      mode: threadOpen ? 'reply' : 'compose',
       to: msg.clientEmail,
       subject: msg.subject || `Services for ${msg.clientName}`,
       body: msg.body,
-      actionName: 'OUTREACH'
+      actionName: 'WRITE'
     });
   }
 

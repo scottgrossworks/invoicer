@@ -11,7 +11,6 @@ export class Startup extends Page {
   constructor(state, leedzConfig = null) {
     super('startup', state, leedzConfig);
     this.awsApiGatewayUrl = (leedzConfig || this.leedzConfig)?.aws?.apiGatewayUrl || null;
-    this.gmailRefreshTimer = null;
   }
 
   async initialize() {
@@ -212,7 +211,14 @@ export class Startup extends Page {
    * Reload/retry server connection
    */
   async reload() {
-    // console.log('Retrying server connection...');
+    // Re-read VALUE_PROP.md so edits to the invoice name/identity are picked up
+    // without reinstalling the extension, then refresh the identity table.
+    try {
+      await this.state.reloadBusinessIdentity(this.leedzConfig);
+      this.renderBusinessIdentity(this.state.BusinessIdentity);
+    } catch (e) {
+      logError('Business identity reload failed:', e.message);
+    }
 
     const host = document.getElementById('startup-serverHost')?.value || this._serverHostPort().host;
     const port = document.getElementById('startup-serverPort')?.value || this._serverHostPort().port;
@@ -296,13 +302,10 @@ export class Startup extends Page {
         throw new Error((resp.data && resp.data.error) || resp.error || `MCP server returned ${resp.status}`);
       }
 
-      statusDiv.textContent = 'Gmail sending enabled (auto-refresh active, 1 hour session)';
+      statusDiv.textContent = 'Gmail sending enabled (auto-refresh active in background)';
       statusDiv.className = 'status-success';
       document.getElementById('refresh-gmail-btn').disabled = false;
       showToast('Gmail authorization successful', 'success');
-
-      // Start auto-refresh timer: refresh token every 45 minutes to prevent expiration
-      this.startGmailAutoRefresh();
 
     } catch (error) {
       statusDiv.textContent = `Authorization failed: ${error.message}`;
@@ -312,72 +315,9 @@ export class Startup extends Page {
   }
 
   /**
-   * Auto-refresh Gmail token every 45 minutes
-   * Chrome OAuth tokens can expire silently. This keeps the session alive
-   * by proactively cycling the token before Google revokes it.
-   */
-  startGmailAutoRefresh() {
-    // Clear any existing timer
-    if (this.gmailRefreshTimer) clearInterval(this.gmailRefreshTimer);
-
-    const REFRESH_INTERVAL = 45 * 60 * 1000; // 45 minutes
-
-    this.gmailRefreshTimer = setInterval(async () => {
-      // console.log('[Gmail Auto-Refresh] Refreshing token...');
-      try {
-        await this.refreshGmailSilent();
-        // console.log('[Gmail Auto-Refresh] Token refreshed successfully');
-      } catch (error) {
-        console.log('[Gmail Auto-Refresh] Failed:', error.message);
-        // Stop auto-refresh if it fails - user will need to re-enable manually
-        clearInterval(this.gmailRefreshTimer);
-        this.gmailRefreshTimer = null;
-
-        const statusDiv = document.getElementById('mcp-status');
-        if (statusDiv) {
-          statusDiv.textContent = 'Token expired. Click Enable Gmail to re-authorize.';
-          statusDiv.className = 'status-warning';
-        }
-      }
-    }, REFRESH_INTERVAL);
-
-  }
-
-  /**
-   * Silent token refresh - no UI feedback, used by auto-refresh timer
-   */
-  async refreshGmailSilent() {
-    const host = document.getElementById('mcp-host')?.value || this._mcpHostPort().host;
-    const port = document.getElementById('mcp-port')?.value || this._mcpHostPort().port;
-
-    // Revoke old cached token from Chrome
-    await new Promise((resolve) => {
-      chrome.identity.getAuthToken({ interactive: false }, (token) => {
-        if (token) {
-          chrome.identity.removeCachedAuthToken({ token }, resolve);
-        } else {
-          resolve();
-        }
-      });
-    });
-
-    // Get fresh token (non-interactive since user already authorized)
-    const token = await new Promise((resolve, reject) => {
-      chrome.identity.getAuthToken({ interactive: false }, (token) => {
-        chrome.runtime.lastError ? reject(chrome.runtime.lastError) : resolve(token);
-      });
-    });
-
-    if (!token) throw new Error('No token returned from Chrome');
-
-    // Send fresh token to MCP server (via background worker)
-    const resp = await this.mcpRequest('/gmail-authorize', { method: 'POST', body: { token } });
-    if (!resp.ok) throw new Error((resp.data && resp.data.error) || resp.error || `MCP server returned ${resp.status}`);
-  }
-
-  /**
-   * Refresh Gmail OAuth token (manual button click)
-   * Also restarts the auto-refresh timer
+   * Refresh Gmail OAuth token (manual button click). The periodic keep-alive
+   * runs independently in background.js via chrome.alarms - it does not
+   * depend on this method or on the Startup page staying open.
    */
   async refreshGmail() {
     const host = document.getElementById('mcp-host')?.value || this._mcpHostPort().host;
@@ -412,12 +352,9 @@ export class Startup extends Page {
         throw new Error((resp.data && resp.data.error) || resp.error || `MCP server returned ${resp.status}`);
       }
 
-      statusDiv.textContent = 'Token refreshed (auto-refresh active, 1 hour session)';
+      statusDiv.textContent = 'Token refreshed (auto-refresh active in background)';
       statusDiv.className = 'status-success';
       showToast('Gmail token refreshed', 'success');
-
-      // Restart auto-refresh timer
-      this.startGmailAutoRefresh();
 
     } catch (error) {
       statusDiv.textContent = `Refresh failed: ${error.message}`;

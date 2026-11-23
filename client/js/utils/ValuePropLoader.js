@@ -244,6 +244,7 @@ export function parseValueProp(markdown) {
   // block, terms). VALUE_PROP.md is the single source of truth for these; the
   // removed DB Config table is NOT coming back.
   bi.invoice = {
+    invoiceName: fields['Name'] || null,
     companyAddress: fields['Address'] || null,
     logoUrl: fields['Logo'] || null,
     servicesPerformed: fields['Services Performed'] || null,
@@ -313,7 +314,7 @@ export async function loadValuePropIdentity(leedzConfig, deps = {}) {
 
   let markdown = '';
   try {
-    const res = await fetchImpl(getUrl(SOURCE_PATH));
+    const res = await fetchImpl(getUrl(SOURCE_PATH), { cache: 'no-store' });
     if (!res || !res.ok) throw new Error(`VALUE_PROP HTTP ${res ? res.status : 'no-response'}`);
     markdown = await res.text();
   } catch (e) {

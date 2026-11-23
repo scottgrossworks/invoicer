@@ -17,7 +17,7 @@ export class Page {
 
   /**
    * Constructor
-   * @param {string} pageName - Name of the page (e.g., 'booker', 'clients')
+   * @param {string} pageName - Name of the page (e.g., 'book', 'share')
    * @param {object} state - Reference to global state object
    * @param {object} leedzConfig - Optional reference to leedz_config.json (for pages that need it)
    */
@@ -254,6 +254,14 @@ export class Page {
    * @param {boolean} options.forceFullParse - If true, skip DB check and always do full parse
    */
   async reloadParser(options = {}) {
+    // Set when the parse could not complete: nothing parseable open, or a
+    // user-actionable LLM failure (out of credits, bad key, rate limit).
+    // Returned to the caller so fullParse() can report failure instead of
+    // claiming success - a hardcoded success:true is what produced a green
+    // "Page parsed successfully" over an empty form (2026-08-11).
+    // Shape: { error: <user-facing text>, severity: 'warning' | 'error' }
+    let failure = null;
+
     try {
       // Clear bookings cache when doing full reload
       this.clearBookingsCache();
@@ -263,9 +271,16 @@ export class Page {
         this.showLoadingSpinner();
       }
 
-      // Get current tab URL and tabId
+      // Get current tab URL and tabId (timeout-guarded: a dead MV3 worker must
+      // not hang the spinner here either).
       const { url, tabId } = await new Promise(resolve => {
-        chrome.runtime.sendMessage({ type: 'leedz_get_tab_url' }, resolve);
+        let done = false;
+        const fin = (v) => { if (!done) { done = true; resolve(v); } };
+        const t = setTimeout(() => fin({}), 10000);
+        chrome.runtime.sendMessage({ type: 'leedz_get_tab_url' }, (r) => {
+          clearTimeout(t);
+          fin(chrome.runtime.lastError ? {} : (r || {}));
+        });
       });
 
       if (!url || !tabId) {
@@ -406,12 +421,31 @@ export class Page {
             }
 
             // Full parse with LLM
-            await new Promise((resolve, reject) => {
+            await new Promise((resolve) => {
+              // HANG BACKSTOP: the response callback fires only if the content
+              // script replies AND the message port survives. MV3 can tear down
+              // the port (worker cycling), and then this callback NEVER fires --
+              // the spinner spun forever (the 6-month "Processing..." bug). A
+              // timeout + lastError check guarantee this Promise always settles.
+              let settled = false;
+              const finish = () => { if (!settled) { settled = true; resolve(); } };
+              const timer = setTimeout(() => {
+                logError('Parse timed out - no reply from page after 150s');
+                failure = { error: 'Parse timed out. Click reload to try again.', severity: 'error' };
+                finish();
+              }, 150000);
               chrome.tabs.sendMessage(tabId, {
                 type: 'leedz_parse_page',
                 parser: p.name,
                 state: this.state.toObject()
               }, (response) => {
+                clearTimeout(timer);
+                if (chrome.runtime.lastError) {
+                  logError('Parse message failed:', chrome.runtime.lastError.message);
+                  failure = { error: 'Could not reach the page. Reload Gmail and try again.', severity: 'error' };
+                  finish();
+                  return;
+                }
                 if (response?.ok && response?.data) {
                   // Store parser data with timestamp for tracking
                   const parserTimestamp = Date.now();
@@ -425,10 +459,35 @@ export class Page {
                     this.updateFromState(this.state);
                   }
 
-                  resolve();
+                  finish();
+                } else if (response?.error === 'NO_THREAD_OPEN') {
+                  // No thread open (inbox/list view, or the user just switched
+                  // pages). This is a NORMAL state, NOT an error - say nothing.
+                  // The blank form is the feedback; a toast here is noise.
+                  // error:null keeps DataPage silent (it only toasts a truthy
+                  // error) while still reporting the parse as failed, so the
+                  // green "Page parsed successfully" cannot fire over a blank form.
+                  failure = { error: null, severity: null };
+                  this.state.clear();
+                  this.clearBookingsCache();
+                  if (!options.forceFullParse) {
+                    this.updateFromState(this.state);
+                  }
+                  log('No conversation open - form cleared');
+                  finish();
+                } else if (String(response?.error || '').startsWith('LLM_ERROR:')) {
+                  // The AI refused or could not be reached (out of credits, bad
+                  // key, rate limit). The parser already built the friendly,
+                  // actionable text - surface it verbatim as a RED toast.
+                  failure = {
+                    error: String(response.error).slice('LLM_ERROR:'.length),
+                    severity: 'error'
+                  };
+                  log('AI request failed - see the message above');
+                  finish();
                 } else {
                   logError(`Parser ${p.name} failed:`, response?.error || 'Unknown error');
-                  resolve(); // Still resolve even on failure
+                  finish(); // Still resolve even on failure
                 }
               });
             });
@@ -456,6 +515,8 @@ export class Page {
         this.hideLoadingSpinner();
       }
     }
+
+    return failure ? { failed: true, ...failure } : { failed: false };
   }
 
   /**

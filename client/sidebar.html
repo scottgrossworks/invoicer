@@ -158,10 +158,10 @@
     </div><!-- END page-startup -->
 
     <!-- ========================================== -->
-    <!-- BOOKER PAGE (Save Clients and Bookings)    -->
+    <!-- BOOK PAGE (Save Clients and Bookings)    -->
     <!-- Client carousel + one booking, one owner   -->
     <!-- ========================================== -->
-    <div id="page-booker" class="page-content">
+    <div id="page-book" class="page-content">
 
       <div class="section-header">
         <label for="display_win">Save Clients and Bookings</label>
@@ -192,14 +192,14 @@
               </div>
 
               <!-- CLIENT section (tinted to distinguish from booking) -->
-              <table id="client_table_booker" class="booking-table client-section">
+              <table id="client_table_book" class="booking-table client-section">
                 <thead>
                   <tr>
                     <th>Client</th>
                     <th>Value</th>
                   </tr>
                 </thead>
-                <tbody id="client_tbody_booker">
+                <tbody id="client_tbody_book">
                   <!-- Dynamic rows will be inserted here -->
                 </tbody>
               </table>
@@ -224,7 +224,7 @@
               </table>
             </div>
 
-    </div><!-- END page-booker -->
+    </div><!-- END page-book -->
 
 
     <!-- ========================================== -->
@@ -376,20 +376,20 @@
 
 
     <!-- ========================================== -->
-    <!-- OUTREACH PAGE (Outreach + Respond + Thank You consolidated) -->
+    <!-- WRITE PAGE (Outreach + Respond + Thank You consolidated) -->
     <!-- Hint-driven Draft box: Write = LLM, Email = Gmail compose    -->
     <!-- ========================================== -->
-    <div id="page-outreach" class="page-content">
+    <div id="page-write" class="page-content">
 
       <div class="section-header">
-        <label for="display_win_outreach">Outreach</label>
+        <label for="display_win_write">Write Email</label>
         <div class="header-buttons">
-          <button id="reloadBtnOutreach" class="reload-button" title="Reload the parser">
+          <button id="reloadBtnWrite" class="reload-button" title="Reload the parser">
             <span>
               <img src="icons/arrows_white.png" class="button-icon" alt="reload parser"/>
             </span>
           </button>
-          <button id="settingsBtnOutreach" class="settings-button" title="Open settings">
+          <button id="settingsBtnWrite" class="settings-button" title="Open settings">
             <span>
               <img src="icons/settings.png" class="button-icon" alt="settings"/>
             </span>
@@ -397,37 +397,37 @@
         </div>
       </div>
 
-      <div id="display_win_outreach" class="display-win">
-        <div id="loading_spinner_outreach" class="loading-spinner" style="display: none;">
+      <div id="display_win_write" class="display-win">
+        <div id="loading_spinner_write" class="loading-spinner" style="display: none;">
           <img src="icons/wait_spinner.gif" alt="Loading..." />
           <span>Generating...</span>
         </div>
-        <table id="outreach_table" class="booking-table">
+        <table id="write_table" class="booking-table">
           <thead>
             <tr>
               <th>Field</th>
               <th>Value</th>
             </tr>
           </thead>
-          <tbody id="outreach_tbody">
+          <tbody id="write_tbody">
             <!-- Dynamic rows will be inserted here -->
           </tbody>
         </table>
 
         <!-- Draft Section: hint in, finished email out (editable) -->
-        <div id="draft-section-outreach" class="special-info-section">
+        <div id="draft-section-write" class="special-info-section">
           <div class="special-info-label">
             Draft
           </div>
           <textarea
-            id="draftTextarea-outreach"
+            id="draftTextarea-write"
             class="special-info-textarea"
             placeholder="Suggest the email you want, include any details, then press Write"
           ></textarea>
         </div>
       </div>
 
-    </div><!-- END page-outreach -->
+    </div><!-- END page-write -->
 
 
   </main>
@@ -444,9 +444,9 @@
     </button>
   </div>
 
-  <!-- BOOKER BUTTONS - Fixed position outside scrolling area, above footer -->
-  <!-- Only visible when booker page is active -->
-  <div class="button-wrapper" id="booker-buttons" style="display: none;">
+  <!-- BOOK BUTTONS - Fixed position outside scrolling area, above footer -->
+  <!-- Only visible when book page is active -->
+  <div class="button-wrapper" id="book-buttons" style="display: none;">
     <button id="cancelBtn" class="sidebar-button" title="Add booking to Google Calendar">
       Calendar
     </button>
@@ -468,18 +468,18 @@
     </button>
   </div>
 
-  <!-- OUTREACH BUTTONS - Fixed position outside scrolling area, above footer -->
-  <!-- Only visible when outreach page is active -->
-  <div class="button-wrapper" id="outreach-buttons" style="display: none;">
-    <button id="clearOutreachBtn" class="sidebar-button" title="Clear and reset">
+  <!-- WRITE BUTTONS - Fixed position outside scrolling area, above footer -->
+  <!-- Only visible when write page is active -->
+  <div class="button-wrapper" id="write-buttons" style="display: none;">
+    <button id="clearWriteBtn" class="sidebar-button" title="Clear and reset">
       Clear
     </button>
 
-    <button id="writeOutreachBtn" class="sidebar-button" title="Send hint/draft to LLM">
+    <button id="writeBtn" class="sidebar-button" title="Send hint/draft to LLM">
       Write
     </button>
 
-    <button id="emailOutreachBtn" class="sidebar-button" title="Send draft to Gmail compose">
+    <button id="emailWriteBtn" class="sidebar-button" title="Send draft to Gmail compose">
       Email
     </button>
   </div>

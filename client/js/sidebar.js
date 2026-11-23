@@ -116,34 +116,16 @@ async function initializeAppBackground() {
     // persisted - plan KTD1/R2). Must happen before pages/parsers use it (KTD12).
     // Non-blocking failure: a load error sets STATE.BusinessIdentity.errors and the
     // Startup page surfaces it; the temp Startup page is already visible.
+    // Load business identity from VALUE_PROP.md and hydrate Config (single
+    // source of truth for the invoice/PDF renderer). Same method the Startup
+    // reload button calls, so a VALUE_PROP edit is picked up on reload.
     try {
-      const { loadValuePropIdentity } = await import(chrome.runtime.getURL('js/utils/ValuePropLoader.js'));
-      STATE.BusinessIdentity = await loadValuePropIdentity(LEEDZ_CONFIG);
-      if (STATE.BusinessIdentity.errors.length) {
-        console.warn('VALUE_PROP identity errors:', STATE.BusinessIdentity.errors);
-      }
-      if (STATE.BusinessIdentity.warnings.length) {
-        console.warn('VALUE_PROP identity warnings:', STATE.BusinessIdentity.warnings);
-      }
+      const bi = await STATE.reloadBusinessIdentity(LEEDZ_CONFIG);
+      if (bi.errors.length) console.warn('VALUE_PROP identity errors:', bi.errors);
+      if (bi.warnings.length) console.warn('VALUE_PROP identity warnings:', bi.warnings);
     } catch (error) {
       console.error('Failed to load business identity:', error.message);
       showToast('Could not load VALUE_PROP.md - fill in chrome-extension\\DOCS\\VALUE_PROP.md, then reload.', 'error');
-    }
-
-    // Hydrate runtime Config for the invoice/PDF renderer straight from
-    // VALUE_PROP (single source of truth — identity from ## THE PRODUCT,
-    // invoice/bank fields from ## INVOICE SETTINGS). Replaces the removed DB
-    // Config / GET /config. Runtime-only: never persisted anywhere.
-    if (STATE.BusinessIdentity) {
-      const bi = STATE.BusinessIdentity;
-      Object.assign(STATE.Config, {
-        companyName: bi.companyName || bi.sellerName,
-        companyEmail: bi.companyEmail,
-        companyPhone: bi.companyPhone,
-        contactHandle: bi.contactHandle,
-        ...bi.invoice,
-        includeTerms: !!(bi.invoice && bi.invoice.terms)
-      });
     }
 
     // Listen for storage changes from settings page
@@ -307,13 +289,13 @@ function saveLastActivePage(pageName) {
  */
 function hideAllButtons() {
   const startupButtons = document.getElementById('startup-buttons');
-  const bookerButtons = document.getElementById('booker-buttons');
-  const outreachButtons = document.getElementById('outreach-buttons');
+  const bookButtons = document.getElementById('book-buttons');
+  const writeButtons = document.getElementById('write-buttons');
   const shareButtons = document.getElementById('share-buttons');
 
   if (startupButtons) startupButtons.style.display = 'none';
-  if (bookerButtons) bookerButtons.style.display = 'none';
-  if (outreachButtons) outreachButtons.style.display = 'none';
+  if (bookButtons) bookButtons.style.display = 'none';
+  if (writeButtons) writeButtons.style.display = 'none';
   if (shareButtons) shareButtons.style.display = 'none';
 }
 
@@ -402,23 +384,23 @@ function updateAppLabel(pageName) {
 function updateActionButtons(page) {
   // Get all button wrappers
   const startupButtons = document.getElementById('startup-buttons');
-  const bookerButtons = document.getElementById('booker-buttons');
-  const outreachButtons = document.getElementById('outreach-buttons');
+  const bookButtons = document.getElementById('book-buttons');
+  const writeButtons = document.getElementById('write-buttons');
   const shareButtons = document.getElementById('share-buttons');
 
   // Hide all button wrappers by default
   if (startupButtons) startupButtons.style.display = 'none';
-  if (bookerButtons) bookerButtons.style.display = 'none';
-  if (outreachButtons) outreachButtons.style.display = 'none';
+  if (bookButtons) bookButtons.style.display = 'none';
+  if (writeButtons) writeButtons.style.display = 'none';
   if (shareButtons) shareButtons.style.display = 'none';
 
   // Show the appropriate button wrapper based on page name
   if (page.pageName === 'startup' && startupButtons) {
     startupButtons.style.display = 'flex';
-  } else if (page.pageName === 'booker' && bookerButtons) {
-    bookerButtons.style.display = 'flex';
-  } else if (page.pageName === 'outreach' && outreachButtons) {
-    outreachButtons.style.display = 'flex';
+  } else if (page.pageName === 'book' && bookButtons) {
+    bookButtons.style.display = 'flex';
+  } else if (page.pageName === 'write' && writeButtons) {
+    writeButtons.style.display = 'flex';
   } else if (page.pageName === 'share' && shareButtons) {
     shareButtons.style.display = 'flex';
   }
@@ -428,8 +410,8 @@ function updateActionButtons(page) {
   const buttons = page.getActionButtons();
 
   if (buttons && buttons.length > 0) {
-    // Dynamic buttons needed - use booker-buttons wrapper for legacy compatibility
-    const buttonWrapper = document.getElementById('booker-buttons');
+    // Dynamic buttons needed - use book-buttons wrapper for legacy compatibility
+    const buttonWrapper = document.getElementById('book-buttons');
     if (buttonWrapper) {
       buttonWrapper.style.display = 'flex';
 
@@ -472,7 +454,7 @@ function setupHeaderButtons() {
   const logo = document.querySelector('.logo-container');
   if (logo) logo.addEventListener('click', openDashboard);
   // Consolidate reload button handlers
-  const reloadButtons = ['reloadBtn', 'reloadBtnOutreach', 'reloadBtnShare'];
+  const reloadButtons = ['reloadBtn', 'reloadBtnWrite', 'reloadBtnShare'];
   reloadButtons.forEach(btnId => {
     const btn = document.getElementById(btnId);
     if (btn) {
@@ -485,7 +467,7 @@ function setupHeaderButtons() {
   });
 
   // Consolidate settings button handlers - single source of truth for all pages
-  const settingsButtons = ['settingsBtn', 'settingsBtnOutreach', 'settingsBtnShare'];
+  const settingsButtons = ['settingsBtn', 'settingsBtnWrite', 'settingsBtnShare'];
   settingsButtons.forEach(btnId => {
     const btn = document.getElementById(btnId);
     if (btn) {

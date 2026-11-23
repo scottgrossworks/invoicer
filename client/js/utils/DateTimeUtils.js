@@ -285,8 +285,9 @@ export class DateTimeUtils {
     // Parse time components
     const [hours, minutes] = time24.split(':').map(Number);
 
-    // Create Date object from ISO date
-    const date = new Date(isoDate);
+    // Create Date object from ISO date at LOCAL time (avoid UTC-midnight day shift in PST)
+    const [yy, mm, dd] = String(isoDate).split('T')[0].split('-').map(Number);
+    const date = new Date(yy, mm - 1, dd);
 
     // Set time components (hours and minutes)
     date.setHours(hours, minutes, 0, 0);

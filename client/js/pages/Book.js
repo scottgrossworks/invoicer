@@ -1,5 +1,5 @@
 /**
- * Booker - Page class for booking/invoice management
+ * Book - Page class for booking/invoice management
  * Extends DataPage for universal workflow
  */
 
@@ -11,10 +11,10 @@ import { log, logError, logValidation, showToast } from '../logging.js';
 import Client from '../db/Client.js';
 import Booking from '../db/Booking.js';
 
-export class Booker extends DataPage {
+export class Book extends DataPage {
 
   constructor(state) {
-    super('booker', state);
+    super('book', state);
     this.clientFields = Client.getFieldNames();
     this.bookingFields = Booking.getFieldNames();
 
@@ -30,7 +30,7 @@ export class Booker extends DataPage {
   }
 
   /**
-   * Initialize booker page (called once on app startup)
+   * Initialize book page (called once on app startup)
    * Wires the static carousel controls (prev/next/owner checkbox).
    * Note: Settings button handler is in sidebar.js:setupHeaderButtons()
    */
@@ -77,7 +77,12 @@ export class Booker extends DataPage {
    */
   async fullParse() {
     // Use inherited reloadParser() with forceFullParse to skip prelim/DB (already done in DataPage.onShow)
-    await this.reloadParser({ forceFullParse: true });
+    const result = await this.reloadParser({ forceFullParse: true });
+    if (result?.failed) {
+      // Propagate the real outcome (no thread open / AI failure) so DataPage
+      // shows that message instead of a green "Page parsed successfully".
+      return { success: false, error: result.error, severity: result.severity };
+    }
     return { success: true, data: this.state.toObject() };
   }
 
@@ -234,8 +239,13 @@ export class Booker extends DataPage {
       console.log('Calendar event payload:', JSON.stringify(calendarEvent, null, 2));
       */
 
-      // STEP 3: POST (create) or PUT (update) depending on whether we already have an event ID
-      const existingEventId = this.state.Booking.gcalEventId;
+      // STEP 3: Dedup, then POST (create) or PUT (update). Before creating a
+      // new event, look for an identical one already on the calendar (same
+      // title + same start) and update that instead of duplicating it.
+      let existingEventId = this.state.Booking.gcalEventId;
+      if (!existingEventId) {
+        existingEventId = await this._findMatchingEvent(token, calendarEvent);
+      }
       const url = existingEventId
         ? `https://www.googleapis.com/calendar/v3/calendars/primary/events/${existingEventId}`
         : 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
@@ -280,6 +290,48 @@ export class Booker extends DataPage {
       } else {
         showToast('Failed to add booking to calendar', 'error');
       }
+    }
+  }
+
+  /**
+   * Find the existing calendar event for this booking: same date + start time +
+   * location = the same gig. The TITLE is intentionally ignored, so a misspelled
+   * or edited title (or added info) updates the existing event rather than
+   * creating a duplicate. No DB needed - it reads the live calendar.
+   * @returns {Promise<string|null>} matching event id, or null
+   */
+  async _findMatchingEvent(token, ev) {
+    const start = ev.start?.dateTime || ev.start?.date;
+    if (!start) return null; // need at least a date to match on
+    const day = String(start).slice(0, 10); // YYYY-MM-DD (local day)
+    const dayStart = new Date(day + 'T00:00:00');
+    const params = new URLSearchParams({
+      timeMin: dayStart.toISOString(),
+      timeMax: new Date(dayStart.getTime() + 86400000).toISOString(),
+      singleEvents: 'true'
+    });
+    // A timed event compares by instant; an all-day event by its date.
+    const startKey = (dt) => !dt ? '' : (dt.length === 10 ? dt : String(new Date(dt).getTime()));
+    const norm = (s) => (s || '').trim().toLowerCase();
+    const targetStart = startKey(start);
+    const targetLoc = norm(ev.location);
+    try {
+      // List the day's events and match locally. (Google's `q` full-text search
+      // can miss events, which is what let duplicates slip through.)
+      const res = await fetch(
+        `https://www.googleapis.com/calendar/v3/calendars/primary/events?${params}`,
+        { headers: { 'Authorization': `Bearer ${token}` } }
+      );
+      if (!res.ok) return null;
+      const data = await res.json();
+      const hit = (data.items || []).find(it =>
+        startKey(it.start?.dateTime || it.start?.date) === targetStart &&
+        norm(it.location) === targetLoc
+      );
+      return hit ? hit.id : null;
+    } catch (e) {
+      logError('Calendar dedup lookup failed:', e.message);
+      return null; // never block the create on a lookup failure
     }
   }
 
@@ -384,20 +436,18 @@ export class Booker extends DataPage {
   }
 
   /**
-   * Combine ISO date string and 24-hour time string into RFC3339 datetime
-   * @param {string} isoDate - ISO date string (e.g., "2025-11-15")
-   * @param {string} time24 - 24-hour time (e.g., "14:30")
-   * @returns {string} RFC3339 datetime string with timezone offset
+   * Combine ISO date and a time ("14:30", "1:00", or a bare hour "1") into RFC3339.
+   * A bare hour 1-7 is read as PM - gigs are afternoon/evening, not 1 AM.
    */
   combineDateAndTime(isoDate, time24) {
-    // isoDate format: "2025-11-15T00:00:00.000Z" or "2025-11-15"
-    // time24 format: "14:30"
-
-    // Validate time24 format (should be HH:mm or H:mm)
-    if (!time24 || !/^\d{1,2}:\d{2}$/.test(time24)) {
+    const m = /^(\d{1,2})(?::(\d{2}))?$/.exec(String(time24 ?? '').trim());
+    if (!m) {
       console.error('Invalid time format:', time24);
-      throw new Error(`Invalid time format: "${time24}". Expected 24-hour format like "14:30"`);
+      throw new Error(`Invalid time format: "${time24}". Expected like "1:00 PM" or "14:30"`);
     }
+    let hour = parseInt(m[1], 10);
+    if (!m[2] && hour >= 1 && hour <= 7) hour += 12; // bare hour -> PM
+    time24 = `${String(hour).padStart(2, '0')}:${m[2] || '00'}`;
 
     const dateOnly = this.extractDateOnly(isoDate);
 
@@ -430,7 +480,7 @@ export class Booker extends DataPage {
   }
 
   /**
-   * Get action buttons for booker page
+   * Get action buttons for book page
    */
   getActionButtons() {
     return [
@@ -567,7 +617,7 @@ export class Booker extends DataPage {
     });
 
     if (isOwnerView) {
-      // Render rate fields using Calculator (includes duration for Booker)
+      // Render rate fields using Calculator (includes duration for Book)
       Calculator.renderFields(
         tbody,
         this.state.Booking,
@@ -614,8 +664,8 @@ export class Booker extends DataPage {
     const ownerBox = document.getElementById('ownerAttachCheckbox');
     if (ownerBox) ownerBox.checked = isOwnerView;
 
-    const ctable = document.getElementById('client_table_booker');
-    const ctbody = document.getElementById('client_tbody_booker');
+    const ctable = document.getElementById('client_table_book');
+    const ctbody = document.getElementById('client_tbody_book');
     if (!ctable || !ctbody) return;
 
     // Green when THIS client came from the DB
@@ -646,7 +696,7 @@ export class Booker extends DataPage {
 
       let displayValue = client[field] || '';
       if (field === 'phone') {
-        displayValue = Booker.formatPhoneForDisplay(displayValue);
+        displayValue = Book.formatPhoneForDisplay(displayValue);
       }
       input.value = displayValue;
 
@@ -715,7 +765,7 @@ export class Booker extends DataPage {
 
     // Format phone fields
     if (fieldName === 'phone' && rawValue) {
-      formattedValue = Booker.formatPhoneForDisplay(rawValue);
+      formattedValue = Book.formatPhoneForDisplay(rawValue);
     }
 
     // Update the input display and exit edit mode

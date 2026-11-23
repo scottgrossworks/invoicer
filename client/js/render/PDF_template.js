@@ -162,7 +162,12 @@ class PDF_template {
    */
   formatDate(dateString) {
     if (!dateString) return '';
-    const date = new Date(dateString);
+    // Parse the calendar date at LOCAL noon so a bare "YYYY-MM-DD" (UTC midnight)
+    // is not shifted back a day by toLocaleDateString in negative-offset zones (e.g. PST).
+    const datePart = String(dateString).split('T')[0];
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(datePart)
+      ? new Date(datePart + 'T12:00:00')
+      : new Date(dateString);
     // Check if date is valid after parsing
     if (isNaN(date.getTime())) return dateString; // Return original if invalid
     const options = { 
@@ -183,14 +188,18 @@ class PDF_template {
     // Check if time already contains AM/PM and return as-is
     if (/(AM|PM)/i.test(time)) return time;
 
-    // Assuming input is 24-hour format (e.g., "19:00")
-    const [hours, minutes] = time.split(':');
-    const hour = parseInt(hours);
+    // 24-hour ("19:00") or a bare hour ("2"). Default minutes to "00" so a
+    // bare hour never prints ":undefined", and read a bare hour 1-7 as PM
+    // (gigs are afternoon/evening) instead of emitting garbage.
+    const [hours, minutes] = String(time).split(':');
+    let hour = parseInt(hours, 10);
     if (isNaN(hour)) return time; // Return original if invalid
+    const mins = (minutes && /^\d{1,2}$/.test(minutes)) ? minutes.padStart(2, '0') : '00';
+    if (minutes === undefined && hour >= 1 && hour <= 7) hour += 12; // bare hour -> PM
 
     const ampm = hour >= 12 ? 'PM' : 'AM';
     const displayHour = hour % 12 || 12; // Convert 0 to 12 for 12 AM
-    return `${displayHour}:${minutes}${ampm}`;
+    return `${displayHour}:${mins}${ampm}`;
   }
 
   /**
