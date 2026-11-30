@@ -50,6 +50,12 @@ let tokenExpiry = null;
 // Token refresh interval - validates token every 45 minutes
 let tokenRefreshInterval = null;
 
+// ONE TOKEN PER GOOGLE ACCOUNT (2026-11-30). Two Chrome profiles (one per Google account)
+// each run the Leedz extension and post a token every 15 min; the last post used to replace
+// the other account's token, so PRECRIME found the wrong account. Every validated token is
+// also kept here by its account email; GET /token?account=<email> returns that one.
+const tokensByAccount = new Map();   // email -> { token, expiry }
+
 // ==============================================================================
 // HTTP SERVER (for Chrome extension communication)
 // ==============================================================================
@@ -77,8 +83,8 @@ function createHttpServer() {
             return;
         }
 
-        // GET /token - Share token with sibling instances
-        if (req.method === 'GET' && req.url === '/token') {
+        // GET /token - Share token with sibling instances (?account=<email> for one account)
+        if (req.method === 'GET' && (req.url === '/token' || req.url.startsWith('/token?'))) {
             handleTokenRequest(req, res);
             return;
         }
@@ -143,6 +149,19 @@ function handleHealthCheck(req, res) {
  * Returns the current OAuth token if valid
  */
 function handleTokenRequest(req, res) {
+    const account = (new URL(req.url, 'http://127.0.0.1').searchParams.get('account') || '').trim().toLowerCase();
+    if (account) {
+        const t = tokensByAccount.get(account);
+        if (!t || Date.now() >= t.expiry) {
+            const held = [...tokensByAccount.entries()].filter(([, v]) => Date.now() < v.expiry).map(([k]) => k);
+            res.writeHead(404, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: `No valid token for ${account}`, accounts: held }));
+            return;
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ token: t.token, expiry: t.expiry, account }));
+        return;
+    }
     const hasValidToken = oauthToken && tokenExpiry && Date.now() < tokenExpiry;
 
     if (!hasValidToken) {
@@ -233,7 +252,16 @@ function handleAuthorize(req, res) {
                 return;
             }
 
-            console.error(`[Gmail MCP] OAuth token received and validated, expires at ${new Date(tokenExpiry).toISOString()}`);
+            let account = '';
+            try {
+                const p = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile', {
+                    headers: { 'Authorization': `Bearer ${oauthToken}` }, signal: AbortSignal.timeout(5000)
+                });
+                account = String(((await p.json()) || {}).emailAddress || '').toLowerCase();
+            } catch (_) { /* token still stored as the default */ }
+            if (account) tokensByAccount.set(account, { token: oauthToken, expiry: tokenExpiry });
+
+            console.error(`[Gmail MCP] OAuth token received and validated${account ? ` for ${account}` : ''}, expires at ${new Date(tokenExpiry).toISOString()}`);
 
             // Set up periodic token validation (every 45 minutes)
             // This catches early expiration from Chrome/Google side
