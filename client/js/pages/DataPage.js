@@ -13,6 +13,7 @@
 
 import { Page } from './Page.js';
 import { log, logError, showToast } from '../logging.js';
+import { isBusinessIdentity } from '../utils/IdentityFilter.js';
 
 export class DataPage extends Page {
 
@@ -53,8 +54,14 @@ export class DataPage extends Page {
         return;
       }
 
+      // The sender shown is the SELLER (e.g. details emailed to self, or the
+      // seller's own message on top): that identity is never the client, so
+      // skip the cache + DB shortcuts (they matched the seller's own email to a
+      // bad record) and let the full parse find the real client.
+      const sellerOnPage = !!pageIdentity && isBusinessIdentity(pageIdentity, this.state.BusinessIdentity);
+
       // STAGE 2: Load STATE from chrome cache
-      const stateData = await this.loadStateFromCache();
+      const stateData = sellerOnPage ? null : await this.loadStateFromCache();
 
       // STAGE 3: If STATE has name/email, validate against page and search DB
       if (stateData?.Client?.name || stateData?.Client?.email) {
@@ -113,7 +120,7 @@ export class DataPage extends Page {
 
       // STAGE 4: No usable STATE - if the page gave us a name/email, search DB
       // (pageIdentity was already fetched in STAGE 1)
-      if (pageIdentity?.name || pageIdentity?.email) {
+      if (!sellerOnPage && (pageIdentity?.name || pageIdentity?.email)) {
         // Create temp state data for DB search
         const tempStateData = {
           Client: {
@@ -289,6 +296,11 @@ export class DataPage extends Page {
 
     if (!stateData?.Client?.email && !stateData?.Client?.name) {
       // console.log('No email/name in STATE - skipping DB search');
+      return null;
+    }
+
+    // Never look up the seller's own identity as a client.
+    if (isBusinessIdentity(stateData.Client, this.state.BusinessIdentity)) {
       return null;
     }
 

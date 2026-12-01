@@ -12,6 +12,7 @@
 import { getParsers } from '../provider_registry.js';
 import { mergePageData } from '../state.js';
 import { log, logError, showToast } from '../logging.js';
+import { isBusinessIdentity } from '../utils/IdentityFilter.js';
 
 export class Page {
 
@@ -315,7 +316,8 @@ export class Page {
                   // console.log('Identity extracted:', identity);
                   
                   // STEP 2: Search DB if we have identity data
-                  if (window.DB_LAYER && (identity.email || identity.name)) {
+                  if (window.DB_LAYER && (identity.email || identity.name) &&
+                      !isBusinessIdentity(identity, this.state.BusinessIdentity)) {
                     // log('Searching database...');
                     dbClient = await window.DB_LAYER.searchClient(identity.email, identity.name);
                     // console.log('DB search result:', dbClient);
