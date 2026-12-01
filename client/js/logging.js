@@ -3,7 +3,7 @@
  * LOGGING UTILITIES
  * ==============================================================================
  *
- * Client-side logging and notification utilities for the Leedz Booker
+ * Client-side logging and notification utilities for the Leedz Book
  * Chrome extension sidebar UI.
  *
  * Features:
@@ -253,22 +253,40 @@ export function showToast(message, type = 'info') {
  * @param {Object|null} response - proxy response, or null/undefined
  * @returns {string} the message shown (for logging by the caller)
  */
-export function showLLMError(response) {
+export function buildLLMErrorMessage(response) {
   const status = response?.status;
   const apiMsg = response?.error?.message ||
     (typeof response?.error === 'string' ? response.error : null);
 
   const apiType = response?.error?.type;
 
+  // Out of money is the single most likely "it just stopped working" cause and
+  // it is NOT a bug - the user simply has to top up. OpenRouter signals it with
+  // 402 Payment Required; Anthropic returns 400 with a "credit balance is too
+  // low" message, so match on the text too rather than trusting one status.
+  const outOfCredits = status === 402 ||
+    /credit|billing|insufficient.*(fund|balance|quota)|payment required/i.test(apiMsg || '');
+
   let msg;
   if (!response) {
     msg = 'AI request got no response - reload the extension and try again.';
-  } else if (status === 401 || status === 403) {
+  } else if (outOfCredits) {
+    // Deliberately says "account", never "API key" - the key is fine, it just
+    // has no balance. Mentioning the key sends users off replacing a good one.
+    msg = 'Out of AI credits - your account balance is empty. Add credits at openrouter.ai/credits, then try again.';
+  } else if (status === 401) {
     msg = 'AI rejected your API key. Paste a valid key into LLM_KEY.json, then reload the extension.';
+  } else if (status === 403) {
+    // OpenRouter 403 = the model's moderation flagged the input (NOT a bad key).
+    msg = 'The AI declined this content (flagged by its moderation filter) - try a different email or model.';
   } else if (status === 404 || apiType === 'not_found_error') {
     msg = 'AI model not found - check the llm "provider" model name in leedz_config.json.';
+  } else if (status === 408) {
+    msg = 'The AI request timed out - try again.';
   } else if (status === 429) {
-    msg = 'AI rate limit reached - wait a minute, then Parse again.';
+    msg = 'AI rate limit reached - wait a minute, then try again.';
+  } else if (status === 503) {
+    msg = 'No AI provider is available for that model right now - try again shortly or pick another model.';
   } else if (status >= 500) {
     msg = 'The AI service is overloaded or down - try again in a few minutes.';
   } else if (!status && apiMsg) {
@@ -277,6 +295,20 @@ export function showLLMError(response) {
     msg = `AI request failed${status ? ` (${status})` : ''}${apiMsg ? `: ${apiMsg}` : ''}.`;
   }
 
+  return msg;
+}
+
+/**
+ * Build the message AND show it as an error toast. Use this from SIDEBAR
+ * context (pages/utils). Content-script parsers should use
+ * buildLLMErrorMessage() and let the sidebar own the toast - a toast raised in
+ * the Gmail page's document is a different document from the sidebar iframe,
+ * so the two cannot suppress each other.
+ * @param {Object|null} response - proxy response, or null/undefined
+ * @returns {string} the message shown (for logging by the caller)
+ */
+export function showLLMError(response) {
+  const msg = buildLLMErrorMessage(response);
   showToast(msg, 'error');
   return msg;
 }

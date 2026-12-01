@@ -3,7 +3,8 @@
 import { EventParser } from './event_parser.js';
 import { verifyBookingExtraction } from '../utils/DateEvidence.js';
 import { loadConfig } from '../utils/ConfigLoader.js';
-import { showToast, showLLMError } from '../logging.js';
+import { showToast, buildLLMErrorMessage } from '../logging.js';
+import { loadPromptFile, fillPrompt } from '../utils/PromptLoader.js';
 
 // Global CONFIG variable - loaded once when parser initializes
 let CONFIG = null;
@@ -339,16 +340,17 @@ class GCalParser extends EventParser {
           throw new Error('llm settings missing or invalid in leedz_config.json (baseUrl / endpoints)');
         }
 
-        const prompt = this._buildLLMPrompt(combinedText);
+        const prompt = await this._buildLLMPrompt(combinedText);
         // console.log("Built LLM prompt:", prompt.substring(0, 300) + "...");
         
         const response = await this._sendLLMRequest(llmConfig, prompt);
         // console.log("Raw LLM response:", response);
 
         if (!response?.ok) {
-          console.error(`[GCalParser] LLM request failed (${response?.status ?? 'no status'}): ${response?.error?.message || response?.error?.type || response?.error || 'no response'}`);
-          showLLMError(response);
-          return null;
+          // Not a code fault - see the note in gmail_parser._sendToLLM.
+          const llmMsg = buildLLMErrorMessage(response);
+          console.warn(`[GCalParser] LLM request failed (${response?.status ?? 'no status'}): ${llmMsg}`);
+          throw new Error('LLM_ERROR:' + llmMsg);
         }
 
         const textContent = this._extractLLMText(llmConfig, response);
@@ -365,15 +367,20 @@ class GCalParser extends EventParser {
         return parsedResult;
 
     } catch (error) {
+        // See the note in gmail_parser._sendToLLM - the sidebar owns the toast.
+        if (String(error.message).startsWith('LLM_ERROR:')) throw error;
         console.error('LLM processing failed:', error);
         showToast(`AI parsing failed: ${error.message}`, 'error');
         return null;
     }
   }
 
-  _buildLLMPrompt(description) {
-    const systemPrompt = CONFIG.gcalParser?.systemPrompt || 'Extract booking information from the following text and output JSON.';
-    return `${systemPrompt}\n\nEvent Description:\n${description}`;
+  // Prompt prose lives in GCAL_PROMPT.json (never hardcoded in JS); the main
+  // system prompt stays in leedz_config.json (gcalParser.systemPrompt).
+  async _buildLLMPrompt(description) {
+    const P = await loadPromptFile('js/parser/GCAL_PROMPT.json');
+    const systemPrompt = CONFIG.gcalParser?.systemPrompt || fillPrompt(P.fallbackSystemPrompt.lines, {});
+    return fillPrompt(P.assembly.lines, { systemPrompt, content: description });
   }
 
   // _sendLLMRequest() and _extractLLMText() inherited from Parser base class -

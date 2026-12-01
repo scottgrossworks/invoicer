@@ -2,7 +2,7 @@
     <div class="invoice-header">
       <div class="company-info">
         {{#if Config.logoUrl}}<img src="{{Config.logoUrl}}" alt="Company Logo" class="company-logo" />{{/if}}
-        <h1 class="company-name">{{Config.companyName}}</h1>
+        <h1 class="company-name">{{Config.invoiceName}}</h1>
         <div class="company-address">{{formatAddress Config.companyAddress}}</div>
         <div class="company-contact-large">{{formatPhoneForDisplay Config.companyPhone}}</div>
         <div class="company-contact-large">{{Config.companyEmail}}</div>

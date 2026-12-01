@@ -108,6 +108,11 @@ class EventParser extends Parser {
       return this.STATE;
 
     } catch (error) {
+      // LLM failures are user-actionable (out of credits, bad key, rate limit),
+      // not parser bugs - let them travel to the sidebar so it can show ONE
+      // error toast and report the parse as failed. Degrading to header-only
+      // data here is what let "out of credits" render as a successful parse.
+      if (String(error.message).startsWith('LLM_ERROR:')) throw error;
       console.error(`${this.name} parse error:`, error);
       return this.STATE;
     }

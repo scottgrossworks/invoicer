@@ -6,7 +6,7 @@
  * - totalAmount
  * - duration (optional)
  *
- * Used by: Booker, Outreach, Responder
+ * Used by: Book, Outreach, Responder
  */
 
 import { PageUtils } from './Page_Utils.js';
@@ -57,7 +57,11 @@ export class Calculator {
 
       // Wire up blur handler for auto-calculation
       input.addEventListener('blur', () => {
-        const rawValue = input.value.trim();
+        // Store a plain number: "$500", "1,200", "500.00" all -> 500 / 1200.
+        // (Storing the raw "$500" made validation reject it as not-a-number.)
+        const typed = input.value.trim();
+        const num = Calculator.toNumber(typed);
+        const rawValue = typed === '' ? '' : (num === null ? typed : num);
 
         // Update booking state
         bookingState[field] = rawValue;
@@ -100,16 +104,26 @@ export class Calculator {
    * @param {number|null} defaultDuration - Default duration if not in bookingState (e.g., 1 for Outreach/Responder)
    * @returns {number|null} Calculated total or null if cannot calculate
    */
+  /**
+   * Parse a money/number field, tolerating "$", commas and spaces.
+   * @returns {number|null} the number, or null if not numeric
+   */
+  static toNumber(value) {
+    if (value === null || value === undefined || value === '') return null;
+    const n = parseFloat(String(value).replace(/[$,\s]/g, ''));
+    return isNaN(n) ? null : n;
+  }
+
   static calculateTotal(bookingState, defaultDuration = null) {
     // Priority 1: If flatRate is set, use it
-    const flatRate = parseFloat(bookingState.flatRate) || 0;
+    const flatRate = Calculator.toNumber(bookingState.flatRate) || 0;
     if (flatRate > 0) {
       return flatRate;
     }
 
     // Priority 2: Calculate from hourlyRate * duration
-    const hourlyRate = parseFloat(bookingState.hourlyRate) || 0;
-    const duration = parseFloat(bookingState.duration) || defaultDuration || 0;
+    const hourlyRate = Calculator.toNumber(bookingState.hourlyRate) || 0;
+    const duration = Calculator.toNumber(bookingState.duration) || defaultDuration || 0;
 
     if (hourlyRate > 0 && duration > 0) {
       // Use existing PageUtils calculator

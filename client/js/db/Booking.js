@@ -65,26 +65,24 @@ class Booking {
           errors.push('Client ID is required');
         }
 
-        // Numeric field validations
-        if (data.hourlyRate && isNaN(parseFloat(data.hourlyRate))) {
+        // Numeric field validations ("$500" / "1,200" are valid numbers)
+        const num = (v) => parseFloat(String(v).replace(/[$,\s]/g, ''));
+        if (data.hourlyRate && isNaN(num(data.hourlyRate))) {
           errors.push('Hourly rate must be a number');
         }
-        if (data.hourlyRate && data.hourlyRate < 0) {
+        if (data.hourlyRate && num(data.hourlyRate) < 0) {
           errors.push('Hourly rate cannot be negative');
-        } 
-
-
-        if (data.flatRate && isNaN(parseFloat(data.flatRate))) {
+        }
+        if (data.flatRate && isNaN(num(data.flatRate))) {
           errors.push('Flat rate must be a number');
         }
-        if (data.flatRate && data.flatRate < 0) {
+        if (data.flatRate && num(data.flatRate) < 0) {
           errors.push('Flat rate cannot be negative');
         }
-
-        if (data.duration && isNaN(parseFloat(data.duration))) {
+        if (data.duration && isNaN(num(data.duration))) {
           errors.push('Duration must be a number');
         }
-        if (data.duration && data.duration < 0) {
+        if (data.duration && num(data.duration) < 0) {
           errors.push('Duration cannot be negative');
         }
 

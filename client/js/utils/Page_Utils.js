@@ -7,6 +7,8 @@
 import { ValidationUtils } from './ValidationUtils.js';
 import { DateTimeUtils } from './DateTimeUtils.js';
 import { loadConfig } from './ConfigLoader.js';
+import { Parser } from '../parser/parser.js';
+import { showToast, showLLMError } from '../logging.js';
 
 export class PageUtils {
 
@@ -21,51 +23,34 @@ export class PageUtils {
       // leedz_config.json here shipped an EMPTY key and the request 401'd.
       const config = await loadConfig();
 
-      if (!config.llm || !config.llm.baseUrl) {
-        console.error('LLM configuration missing or invalid');
-        throw new Error('LLM configuration not found');
+      if (!config.llm || !config.llm.baseUrl || !config.llm.endpoints) {
+        console.error('[PageUtils] llm settings missing or invalid in leedz_config.json (baseUrl / endpoints)');
+        showToast('LLM settings missing or invalid in leedz_config.json - check baseUrl and endpoints, then reload.', 'error');
+        return null;
       }
 
-      // Send request to LLM
-      const llmRequest = {
-        url: `${config.llm.baseUrl}${config.llm.endpoints.completions}`,
-        method: 'POST',
-        headers: {
-          'x-api-key': config.llm['api-key'],
-          'anthropic-version': config.llm['anthropic-version'],
-          'content-type': 'application/json',
-          'anthropic-dangerous-direct-browser-access': 'true'
-        },
-        body: {
-          model: config.llm.provider,
-          max_tokens: config.llm.max_tokens,
-          messages: [{ role: 'user', content: prompt }]
-        }
-      };
+      // Delegate to the Parser base-class helpers: they are the ONE place that
+      // knows each provider's auth headers and response envelope (anthropic vs
+      // openrouter). This method used to carry its own Anthropic-only copy and
+      // silently broke when openrouter became the default (2026-08-11).
+      const response = await Parser.prototype._sendLLMRequest(config.llm, prompt);
 
-      return new Promise((resolve) => {
-        chrome.runtime.sendMessage(
-          { type: 'leedz_llm_request', request: llmRequest },
-          (response) => {
-            if (chrome.runtime.lastError) {
-              console.log('ERROR: LLM request chrome.runtime error:', chrome.runtime.lastError);
-              resolve(null);
-            } else if (response?.ok && response?.data) {
-              const contentArray = response.data.content;
-              const firstContent = contentArray?.[0];
-              const textContent = firstContent?.text || firstContent;
-              resolve(textContent);
-            } else {
-              console.error('LLM response error:', {
-                ok: response?.ok,
-                error: response?.error,
-                fullResponse: response
-              });
-              resolve(null);
-            }
-          }
-        );
-      });
+      if (!response?.ok) {
+        const status = response?.status ?? 'no response';
+        const message = response?.error?.message ||
+          (typeof response?.error === 'string' ? response.error : '') || '';
+        console.error(`[PageUtils] LLM request failed (${status}): ${message}`);
+        showLLMError(response);
+        return null;
+      }
+
+      const text = Parser.prototype._extractLLMText(config.llm, response);
+      if (!text) {
+        console.error('[PageUtils] LLM response had no completion text');
+        showToast('AI returned an unusable response - press Write to try again.', 'error');
+        return null;
+      }
+      return text;
 
     } catch (error) {
       console.error('Exception in sendLLMRequest:', error);
@@ -135,19 +120,27 @@ export class PageUtils {
   }
 
   /**
-   * Build common email formatting instructions for LLM prompts
-   * @returns {string} Standard formatting instructions
+   * PROCEDURAL DASH FILTER - the hard backstop behind the prompt's no-dash rule
+   * (prompt prose alone is advisory; models ignore it). Replaces em dashes,
+   * en dashes, double hyphens, and spaced single hyphens used as sentence
+   * breaks ("word - word") with a comma. Hyphenated words (well-known),
+   * phone numbers (310-980-1421), and time ranges (6PM - 10PM) are untouched.
+   * @param {string} text - LLM output
+   * @returns {string} text with banned dashes replaced
    */
-  static getEmailFormattingInstructions() {
-    return `CRITICAL FORMATTING: Use proper paragraph spacing with blank lines between sections:
-   - Greeting line (Dear [Name],)
-   - BLANK LINE
-   - Body paragraph(s)
-   - BLANK LINE
-   - Signoff line (Warm regards, Let's do it again, etc.)
-   - BLANK LINE
-   - Signature block: Include ONLY non-empty fields, each on separate line (Name, Company, Handle, Phone)
-   - SKIP any empty/null fields - do NOT output blank lines for missing data`;
+  static stripBannedDashes(text) {
+    if (!text) return text;
+    return String(text)
+      // Unicode hyphens (U+2010 HYPHEN, U+2011 NON-BREAKING HYPHEN) are REAL
+      // hyphens, not sentence breaks - models emit them in compounds like
+      // "social-media". Keep the hyphen, just make it plain ASCII so mail
+      // clients cannot mangle it. Runs first so a SPACED one still becomes a
+      // comma via the rule below.
+      .replace(/[‐‑]/g, '-')
+      // Any width of dash used as punctuation -> comma (em, en, figure, bar).
+      .replace(/\s*[‒–—―]\s*/g, ', ')
+      .replace(/\s*--+\s*/g, ', ')
+      .replace(/(?<=[A-Za-z])\s+-\s+(?=[A-Za-z])/g, ', ');
   }
 
   /**
@@ -214,7 +207,7 @@ Never output empty lines for missing fields.`;
                    ValidationUtils.isEmpty(clientData.clientNotes));
         });
       } else {
-        // Single client mode (Responder, Booker, etc.)
+        // Single client mode (Responder, Book, etc.)
         const clientData = state.Client;
 
         // Check if client has any meaningful data

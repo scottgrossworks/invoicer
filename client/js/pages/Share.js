@@ -154,7 +154,12 @@ export class Share extends DataPage {
    * DataPage hook: Run full parse (LLM extraction)
    */
   async fullParse() {
-    await this.reloadParser({ forceFullParse: true });
+    const result = await this.reloadParser({ forceFullParse: true });
+    if (result?.failed) {
+      // Propagate the real outcome (no thread open / AI failure) so DataPage
+      // shows that message instead of a green "Page parsed successfully".
+      return { success: false, error: result.error, severity: result.severity };
+    }
     return { success: true, data: this.state.toObject() };
   }
 

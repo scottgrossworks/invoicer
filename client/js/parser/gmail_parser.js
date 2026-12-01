@@ -276,7 +276,6 @@ class GmailParser extends EventParser {
         email: this.STATE.Client?.email
       };
       const prompt = await this._buildLLMPrompt(emailData, content, CONFIG.gmailParser);
-      // console.log(`[GmailParser] sending to LLM: ${content.length} chars of thread content`);
       const response = await this._sendLLMRequest(llmConfig, prompt);
 
       if (!response?.ok) {
@@ -309,7 +308,7 @@ class GmailParser extends EventParser {
         // NOT an error - routine double-check. These fields weren't found verbatim
         // in the email text, so ask the AI to re-confirm just those before trusting
         // them (better a blank field than a hallucinated one).
-        console.log('[GmailParser] Double-checking fields not found verbatim in email:', verification.errors.join(', '));
+        // console.log('[GmailParser] Double-checking fields not found verbatim in email:', verification.errors.join(', '));
         const repaired = await this._repairLLMExtraction(verification.scrubbed, content, verification.errors);
         // GUARD (2026-07-22, the data-destroyer bug): only accept a repair result
         // that actually contains data. The old code re-verified whatever came back —
@@ -375,44 +374,10 @@ class GmailParser extends EventParser {
     }
   }
 
-  /**
-   * Best-effort JSON extraction from a model response. Models append prose,
-   * wrap output in fences, or truncate; none of that should cost us the
-   * answer. Tries the greedy {...} span first, then a brace-balanced prefix
-   * (which drops any trailing commentary).
-   * @param {string} raw - raw model text
-   * @returns {Object|null} parsed object, or null if nothing salvageable
-   */
-  _salvageJson(raw) {
-    const text = String(raw == null ? '' : raw)
-      .replace(/```json/gi, '')
-      .replace(/```/g, '')
-      .trim();
-
-    const start = text.indexOf('{');
-    if (start === -1) return null;
-
-    const attempts = [];
-    const last = text.lastIndexOf('}');
-    if (last > start) attempts.push(text.slice(start, last + 1));
-
-    // Brace-balanced prefix (string-aware so braces inside values don't count)
-    let depth = 0, inStr = false, esc = false;
-    for (let i = start; i < text.length; i++) {
-      const ch = text[i];
-      if (esc) { esc = false; continue; }
-      if (ch === '\\') { esc = true; continue; }
-      if (ch === '"') { inStr = !inStr; continue; }
-      if (inStr) continue;
-      if (ch === '{') depth++;
-      else if (ch === '}' && --depth === 0) { attempts.push(text.slice(start, i + 1)); break; }
-    }
-
-    for (const candidate of attempts) {
-      try { return JSON.parse(candidate); } catch (e) { /* try the next shape */ }
-    }
-    return null;
-  }
+  // _salvageJson() is inherited from the Parser base class (moved there
+  // 2026-08-17 with truncation repair, so ALL parse paths -- including the
+  // base _parseLLMResponse that was discarding truncated extractions -- share
+  // one implementation).
 
   /**
    * Parse the repair-pass response and merge it onto the first-pass extraction.

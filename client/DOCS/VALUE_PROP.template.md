@@ -43,6 +43,8 @@ picked up as a service-area zip.
 
 <!-- Optional. Populates the PDF invoice header/bank block/terms. Leave any line blank to omit it from the invoice. -->
 
+**Name:** <!-- optional; name shown on the invoice header instead of Product Name above, e.g. who checks should be made payable to. Leave blank to use Product Name. -->
+
 **Address:** <!-- business mailing address -->
 
 **Logo:** <!-- URL to a logo image -->

@@ -256,6 +256,22 @@ echo     - Distribution assembled
 echo.
 
 :: ==========================================
+:: STEP 5.5: SIGN EXECUTABLES (SAC/SmartScreen)
+:: ==========================================
+:: Smart App Control on customer machines hard-blocks unsigned exes (no
+:: override). sign_release.bat signs TheLeedz.exe/.dll + leedz-server.exe;
+:: until a cert is configured it WARNS and the build continues.
+echo [5.5/6] Signing executables...
+for %%A in (%ARCHITECTURES%) do (
+    call sign_release.bat "%DIST_DIR%\leedz-server-win-%%A"
+    if errorlevel 1 (
+        echo [ERROR] Code signing failed - do NOT ship this build.
+        goto :ERROR
+    )
+)
+echo.
+
+:: ==========================================
 :: STEP 6: CREATE DISTRIBUTION ZIP
 :: ==========================================
 echo [6/6] Creating distribution ZIP...

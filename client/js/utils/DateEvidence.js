@@ -41,6 +41,15 @@ function coerceBaseYear(baseDate) {
 /** Strip ordinal suffixes, normalize dashes, collapse whitespace. */
 export function cleanDateText(text) {
   let s = str(text);
+  // QUOTED-REPLY ATTRIBUTION (2026-08-17, West Covina test): "On Aug 17, 2026,
+  // at 1:04 PM, Scott Gross <...> wrote:" is thread METADATA, not an event date
+  // -- but its date was the only recognizable one in the email and the repair
+  // pass locked it in as the booking date. Strip attribution lines before any
+  // date evidence is extracted or verified.
+  s = s.replace(/\bon\s+(?:\w{3,9},?\s+)?\w{3,9}\.?\s+\d{1,2},?\s+20\d{2},?\s+at\s+\d{1,2}:\d{2}\s*(?:AM|PM)?[^\n]{0,160}?wrote:?/gi, ' ');
+  // Gmail's rendered message timestamp ("Aug 17, 2026, 1:04 PM (1 day ago)")
+  // is also metadata -- the "(... ago)" suffix marks it unambiguously.
+  s = s.replace(/\b\w{3,9}\.?\s+\d{1,2},?\s+20\d{2},?\s+\d{1,2}:\d{2}\s*(?:AM|PM)\s*\(\d+\s+\w+\s+ago\)/gi, ' ');
   s = s.replace(/\b(\d{1,2})(st|nd|rd|th)\b/gi, '$1');
   s = s.replace(/[–—]/g, '-');
   s = s.replace(/\s+/g, ' ');
@@ -173,10 +182,11 @@ export function extractDateParts(text, baseDate = null) {
     }
   }
 
-  // Slash M/D[/YYYY or /YY] -- "8/23/26" counts (2026-08-17 fix: the 2-digit
-  // year form failed the old (20\d{2})-only group, so a subject like
-  // "Event 8/23/26" never verified). Two-digit years are 20xx.
-  m = s.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(20\d{2}|\d{2}))?\b/);
+  // Slash or dot M/D[/YYYY or /YY] -- "8/23/26" and "8.29" count (2026-08-17
+  // fixes: the 2-digit year form failed the old (20\d{2})-only group, and dot
+  // dates in subjects like "West Covina 8.29 inquiry" matched nothing at all).
+  // Two-digit years are 20xx. validYmd bounds false positives (month<=12).
+  m = s.match(/\b(\d{1,2})[/.](\d{1,2})(?:[/.](20\d{2}|\d{2}))?\b/);
   if (m) {
     const rawYear = m[3] && m[3].length === 2 ? '20' + m[3] : m[3];
     const month = parseInt(m[1], 10), day = parseInt(m[2], 10), year = parsedYear(rawYear);
@@ -231,7 +241,10 @@ export function verifyDateInBody(llmDateString, body, baseDate = null) {
   const year2 = String(year).slice(2);
   const patterns = [
     `\\b${year}-0?${month}-0?${day}\\b`,
-    `\\b0?${month}[/-]0?${day}(?:[/-](?:${year}|${year2}))?\\b`,
+    // [/.\\-]: dot dates count (2026-08-17 fix -- the subject "West Covina 8.29
+    // inquiry" was the REAL date and failed the old slash/hyphen-only pattern,
+    // so the verifier scrubbed the model's correct answer).
+    `\\b0?${month}[/.\\-]0?${day}(?:[/.\\-](?:${year}|${year2}))?\\b`,
     `\\b(?:${monthPattern})\\.?\\s+0?${day}${daySuffix}(?:,?\\s*${year})?\\b`
   ];
   return patterns.some((p) => new RegExp(p, 'i').test(bodyText));

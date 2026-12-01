@@ -437,7 +437,7 @@ export class Book extends DataPage {
 
   /**
    * Combine ISO date and a time ("14:30", "1:00", or a bare hour "1") into RFC3339.
-   * A bare hour 1-7 is read as PM - gigs are afternoon/evening, not 1 AM.
+   * A bare hour 1-11 is read as PM - gigs are afternoon/evening, not AM.
    */
   combineDateAndTime(isoDate, time24) {
     const m = /^(\d{1,2})(?::(\d{2}))?$/.exec(String(time24 ?? '').trim());
@@ -446,7 +446,7 @@ export class Book extends DataPage {
       throw new Error(`Invalid time format: "${time24}". Expected like "1:00 PM" or "14:30"`);
     }
     let hour = parseInt(m[1], 10);
-    if (!m[2] && hour >= 1 && hour <= 7) hour += 12; // bare hour -> PM
+    if (!m[2] && hour >= 1 && hour <= 11) hour += 12; // bare hour -> PM
     time24 = `${String(hour).padStart(2, '0')}:${m[2] || '00'}`;
 
     const dateOnly = this.extractDateOnly(isoDate);
@@ -741,7 +741,7 @@ export class Book extends DataPage {
 
     // Format time fields to 12-hour format
     if (['startTime', 'endTime'].includes(fieldName) && rawValue) {
-      const timeValue = DateTimeUtils.convertTo24Hour(rawValue);
+      const timeValue = DateTimeUtils.toGig24Hour(rawValue);
       if (timeValue) {
         formattedValue = DateTimeUtils.convertTo12Hour(timeValue);
       }
@@ -788,7 +788,7 @@ export class Book extends DataPage {
 
     // Handle time fields - convert from 12-hour to 24-hour format
     } else if ((fieldName === 'startTime' || fieldName === 'endTime') && displayValue) {
-      canonicalValue = DateTimeUtils.convertTo24Hour(displayValue);
+      canonicalValue = DateTimeUtils.toGig24Hour(displayValue); // "1:30" -> 1:30 PM
 
     // Handle duration fields - remove 'hours' suffix for storage
     } else if (fieldName === 'duration' && displayValue) {

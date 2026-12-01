@@ -57,9 +57,9 @@ simply return to chrome://extensions and re-enable it.
 The sidebar has four pages, switched from the hamburger menu (top-left):
 
 1. **Startup** — Connect to your Leedz Server, set your LLM provider key, and authorize Gmail sending. See STARTUP below.
-2. **Booker** — Save the Client(s) and the Booking parsed from the current page, add the Booking to your Calendar, and generate a PDF invoice.
+2. **Book** — Save the Client(s) and the Booking parsed from the current page, add the Booking to your Calendar, and generate a PDF invoice.
 3. **Share** — Share a Booking you don't want with the Leedz marketplace or with friends.
-4. **Outreach** — Draft and send first-contact, response, or thank-you emails with your LLM.
+4. **Write** — Draft and send first-contact, response, or thank-you emails with your LLM.
 
 
 ## STARTUP
@@ -76,9 +76,9 @@ The Startup page is where you configure everything before using Leedz. It opens 
 Click **Save** at the bottom to persist your changes, or **Clear** to reset the form.
 
 
-## BOOKER
+## BOOK
 
-Booker parses the Client(s) and Booking from the current page (an email thread, calendar event, or web page). If more than one client is found, page through them with the **◀ Client N of M ▶** carousel.
+Book parses the Client(s) and Booking from the current page (an email thread, calendar event, or web page). If more than one client is found, page through them with the **◀ Client N of M ▶** carousel.
 
 Exactly one client owns the Booking — check **"Booking attached to this client"** under the client you're viewing to assign it. Viewing a non-owner client shows the Booking table greyed out and read-only; switch back to the owner to edit it.
 
@@ -90,9 +90,9 @@ Buttons: **Calendar** (add to Google Calendar), **Save** (write all clients + th
 When you get an email request for a Booking you *don't* want to work, Share it in a few clicks with the Leedz marketplace. Choose the correct trade (braiding, caricatures, dj...) and the LLM parser will fill in the rest. If you want to share privately with your group of friends, just click their names. The Client will send each their own email with the Booking and Client info. Optionally attach a price to request payment via Square before releasing full details.
 
 
-## OUTREACH
+## WRITE
 
-Outreach drafts emails for first contact, responses, or thank-yous, all from one page. Type a hint in the **Draft** box (e.g., "thank her for the referral") describing what you want, press **Write**, and the LLM fills the box with a full draft using your Client/Booking facts and Business Identity. Edit the draft directly if needed, then press **Email** to open it in Gmail compose. **Clear** wipes just the Draft box, not the parsed Client/Booking data.
+Write drafts emails for first contact, responses, or thank-yous, all from one page. Type a hint in the **Draft** box (e.g., "thank her for the referral") describing what you want, press **Write**, and the LLM fills the box with a full draft using your Client/Booking facts and Business Identity. Edit the draft directly if needed, then press **Email** to open it in Gmail compose. **Clear** wipes just the Draft box, not the parsed Client/Booking data.
 
 
 ## LLM Prompting
@@ -103,7 +103,7 @@ Provide your LLM with actual email examples and the Leedz will follow your templ
 ## CONFIGURATION
 
 Primary Config role: `leedz_config.json`
-* UI page definitions (Startup, Booker, Share, Outreach)
+* UI page definitions (Startup, Book, Share, Write)
 * LLM provider settings (API key, model, endpoints)
 * Database connection (baseUrl, provider)
 * MCP server settings (host, port)
@@ -117,7 +117,7 @@ Most of the above is set through the Startup page UI, not by hand-editing this f
 
 - **Technology**: Vanilla JavaScript ES6 modules, dynamic page loading
 - **Configuration**: `leedz_config.json` (centralized configuration for UI, parsers, LLM, database)
-- **Pages**: Startup, Booker, Share, Outreach (see PAGES above)
+- **Pages**: Startup, Book, Share, Write (see PAGES above)
 - **Content Scripts**: Gmail, Google Calendar, and generic web page parsing
 - **PDF Generation**: html2pdf.js with Handlebars templates
 - **LLM Integration**: Anthropic Claude API (configurable provider)

@@ -72,6 +72,8 @@ class ProfileParser extends Parser {
       return this.STATE;
 
     } catch (error) {
+      // See event_parser.parse() - LLM failures reach the sidebar, not here.
+      if (String(error.message).startsWith('LLM_ERROR:')) throw error;
       console.error(`${this.name} parse error:`, error);
       return this.STATE;
     }

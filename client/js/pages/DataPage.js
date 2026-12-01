@@ -8,7 +8,7 @@
  * 5. Prelim parse found identity → search DB → if found, render green and STOP
  * 6. No DB match → run full LLM parse and render result
  *
- * Subclasses: ClientCapture, Booker, Responder, ThankYou
+ * Subclasses: Book, Share, Write
  */
 
 import { Page } from './Page.js';
@@ -35,15 +35,30 @@ export class DataPage extends Page {
       this.clearPageUI();
       this.showLoadingSpinner();
 
-      // STAGE 1: Load STATE from chrome cache
+      // STAGE 1: What is on the page? ONE round trip, reused by the STATE
+      // validation and DB lookup below (it used to be fetched twice).
+      const pageIdentity = await this.quickExtractIdentity();
+
+      // Nothing parseable open - the Gmail inbox/list view, or the user opened
+      // this page BEFORE clicking a message. Blank the form and stop: the
+      // auto-parser is simply skipped. Must happen BEFORE the cached-STATE
+      // stages below, which would otherwise render the PREVIOUS thread's
+      // client (and a "Client Found in Database" toast) on a page the user is
+      // not looking at. This is a normal state, not an error - no toast.
+      if (pageIdentity?.noThread) {
+        this.state.clear();
+        await this.renderFromState(null);
+        this.showPageUI();
+        log('No conversation open - nothing to parse');
+        return;
+      }
+
+      // STAGE 2: Load STATE from chrome cache
       const stateData = await this.loadStateFromCache();
 
-      // STAGE 2: If STATE has name/email, validate against page and search DB
+      // STAGE 3: If STATE has name/email, validate against page and search DB
       if (stateData?.Client?.name || stateData?.Client?.email) {
         log('STATE found in cache');
-
-        // VALIDATE: Check if STATE matches current page
-        const pageIdentity = await this.quickExtractIdentity();
 
         if (pageIdentity?.name || pageIdentity?.email) {
           // Compare STATE name/email to page name/email
@@ -96,10 +111,8 @@ export class DataPage extends Page {
         }
       }
 
-      // STAGE 3: No STATE (or no name/email) - try prelim parse for identity
-      const pageIdentity = await this.quickExtractIdentity();
-
-      // STAGE 4: If prelim parse got name/email, search DB
+      // STAGE 4: No usable STATE - if the page gave us a name/email, search DB
+      // (pageIdentity was already fetched in STAGE 1)
       if (pageIdentity?.name || pageIdentity?.email) {
         // Create temp state data for DB search
         const tempStateData = {
@@ -139,7 +152,10 @@ export class DataPage extends Page {
         // Parse failed - render blank
         await this.renderFromState(null);
         if (parseResult?.error) {
-          showToast(parseResult.error, 'warning');
+          // severity: 'error' (red) for an AI failure the user must act on
+          // (out of credits, bad key); 'warning' (yellow) for benign states
+          // like no thread open.
+          showToast(parseResult.error, parseResult.severity || 'warning');
         }
       }
 
@@ -191,7 +207,7 @@ export class DataPage extends Page {
     }
 
     // Hide all page-specific button wrappers (DataPage owns button lifecycle)
-    const wrapperIds = ['booker-buttons', 'outreach-buttons', 'share-buttons'];
+    const wrapperIds = ['book-buttons', 'write-buttons', 'share-buttons'];
     wrapperIds.forEach(id => {
       const el = document.getElementById(id);
       if (el) el.style.display = 'none';
@@ -313,7 +329,10 @@ export class DataPage extends Page {
 
   /**
    * HOOK: Quick identity extraction (name/email only)
-   * @returns {Object|null} { name, email } or null
+   * @returns {Object|null} { name, email }, or { noThread: true } when there is
+   *   nothing parseable open (Gmail inbox/list view), or null when identity
+   *   simply could not be read. The caller MUST treat noThread differently:
+   *   null may fall back to cached STATE, noThread must blank the form.
    */
   async quickExtractIdentity() {
     try {
@@ -333,6 +352,10 @@ export class DataPage extends Page {
 
       if (response?.ok && response?.identity) {
         return response.identity;
+      }
+
+      if (response?.error === 'NO_THREAD_OPEN') {
+        return { noThread: true };
       }
 
       return null;
@@ -399,7 +422,10 @@ export class DataPage extends Page {
         // Parse failed - render blank
         await this.renderFromState(null);
         if (parseResult?.error) {
-          showToast(parseResult.error, 'warning');
+          // severity: 'error' (red) for an AI failure the user must act on
+          // (out of credits, bad key); 'warning' (yellow) for benign states
+          // like no thread open.
+          showToast(parseResult.error, parseResult.severity || 'warning');
         }
         this.showPageUI();
         return;

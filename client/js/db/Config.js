@@ -96,6 +96,7 @@ static getFieldNames() {
     return {
       // Company info
       companyName: state.Config.companyName,
+      invoiceName: state.Config.invoiceName,
       companyAddress: state.Config.companyAddress,
       companyPhone: state.Config.companyPhone,
       companyEmail: state.Config.companyEmail,

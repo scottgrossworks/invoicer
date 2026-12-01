@@ -189,13 +189,13 @@ class PDF_template {
     if (/(AM|PM)/i.test(time)) return time;
 
     // 24-hour ("19:00") or a bare hour ("2"). Default minutes to "00" so a
-    // bare hour never prints ":undefined", and read a bare hour 1-7 as PM
+    // bare hour never prints ":undefined", and read a bare hour 1-11 as PM
     // (gigs are afternoon/evening) instead of emitting garbage.
     const [hours, minutes] = String(time).split(':');
     let hour = parseInt(hours, 10);
     if (isNaN(hour)) return time; // Return original if invalid
     const mins = (minutes && /^\d{1,2}$/.test(minutes)) ? minutes.padStart(2, '0') : '00';
-    if (minutes === undefined && hour >= 1 && hour <= 7) hour += 12; // bare hour -> PM
+    if (minutes === undefined && hour >= 1 && hour <= 11) hour += 12; // bare hour -> PM
 
     const ampm = hour >= 12 ? 'PM' : 'AM';
     const displayHour = hour % 12 || 12; // Convert 0 to 12 for 12 AM

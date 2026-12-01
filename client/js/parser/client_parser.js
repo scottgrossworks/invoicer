@@ -7,7 +7,8 @@
 import { ProfileParser } from './profile_parser.js';
 import { filterClientsAgainstBusinessIdentity } from '../utils/IdentityFilter.js';
 import { loadConfig } from '../utils/ConfigLoader.js';
-import { showToast, showLLMError } from '../logging.js';
+import { showToast, buildLLMErrorMessage } from '../logging.js';
+import { loadPromptFile, fillPrompt } from '../utils/PromptLoader.js';
 
 // Global CONFIG variable
 let CONFIG = null;
@@ -143,13 +144,14 @@ class ClientParser extends ProfileParser {
         throw new Error('llm settings missing or invalid in leedz_config.json (baseUrl / endpoints)');
       }
 
-      const prompt = this._buildLLMPrompt(content);
+      const prompt = await this._buildLLMPrompt(content);
       const response = await this._sendLLMRequest(llmConfig, prompt);
 
       if (!response?.ok) {
-        console.error(`[ClientParser] LLM request failed (${response?.status ?? 'no status'}): ${response?.error?.message || response?.error?.type || response?.error || 'no response'}`);
-        showLLMError(response);
-        return null;
+        // Not a code fault - see the note in gmail_parser._sendToLLM.
+        const llmMsg = buildLLMErrorMessage(response);
+        console.warn(`[ClientParser] LLM request failed (${response?.status ?? 'no status'}): ${llmMsg}`);
+        throw new Error('LLM_ERROR:' + llmMsg);
       }
 
       const textContent = this._extractLLMText(llmConfig, response);
@@ -160,6 +162,8 @@ class ClientParser extends ProfileParser {
       return parsedResult;
 
     } catch (error) {
+      // See the note in gmail_parser._sendToLLM - the sidebar owns the toast.
+      if (String(error.message).startsWith('LLM_ERROR:')) throw error;
       console.error('LLM processing failed:', error);
       showToast(`AI parsing failed: ${error.message}`, 'error');
       return null;
@@ -197,15 +201,16 @@ class ClientParser extends ProfileParser {
   }
 
   /**
-   * Build LLM prompt for client extraction
+   * Build LLM prompt for client extraction. Prompt prose lives in
+   * CLIENT_PROMPT.json (never hardcoded in JS); the main system prompt stays
+   * in leedz_config.json (clientParser.systemPrompt).
    * @param {string} content - Page text content
-   * @returns {string} Complete prompt
+   * @returns {Promise<string>} Complete prompt
    */
-  _buildLLMPrompt(content) {
-    const systemPrompt = CONFIG.clientParser?.systemPrompt ||
-      'Extract client contact information from the following page content. Return a JSON array of client objects.';
-
-    return `${systemPrompt}\n\nPage Content:\n${content}`;
+  async _buildLLMPrompt(content) {
+    const P = await loadPromptFile('js/parser/CLIENT_PROMPT.json');
+    const systemPrompt = CONFIG.clientParser?.systemPrompt || fillPrompt(P.fallbackSystemPrompt.lines, {});
+    return fillPrompt(P.assembly.lines, { systemPrompt, content });
   }
 
   // _sendLLMRequest() and _extractLLMText() inherited from Parser base class -
@@ -250,6 +255,8 @@ class ClientParser extends ProfileParser {
       return this.STATE;
 
     } catch (error) {
+      // See event_parser.parse() - LLM failures reach the sidebar, not here.
+      if (String(error.message).startsWith('LLM_ERROR:')) throw error;
       console.error('Client parser error:', error);
       return this.STATE;
     }

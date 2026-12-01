@@ -76,6 +76,23 @@ export class DateTimeUtils {
   }
 
   /**
+   * Convert a USER-TYPED gig time to 24-hour "HH:mm". Gigs are afternoon/evening,
+   * so a time with no AM/PM and an hour of 1-11 is PM ("1:30" -> "13:30",
+   * "5" -> "17:00"). An explicit "AM" is respected. Use at entry/parse time only:
+   * already-stored 24-hour values ("09:00") must not be passed back through it.
+   */
+  static toGig24Hour(raw) {
+    const t = String(raw ?? '').trim();
+    if (!t) return t;
+    if (/(AM|PM)/i.test(t)) return this.convertTo24Hour(t);
+    const m = /^(\d{1,2})(?::(\d{2}))?$/.exec(t);
+    if (!m) return this.convertTo24Hour(t);
+    let hour = parseInt(m[1], 10);
+    if (hour >= 1 && hour <= 11) hour += 12;
+    return `${String(hour).padStart(2, '0')}:${m[2] || '00'}`;
+  }
+
+  /**
    * Calculate duration as the difference between startTime and endTime.
    * @param {string} startTime - Start time (12-hour or 24-hour format)
    * @param {string} endTime - End time (12-hour or 24-hour format)

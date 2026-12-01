@@ -63,7 +63,7 @@ The extension sidebar has four pages, switched from the hamburger menu:
 - **Startup** — connect to your server, set your LLM key, authorize Gmail.
   Business identity (name, rates, service area) is parsed at runtime from
   `DOCS/VALUE_PROP.md`; edit that file rather than the UI.
-- **Booker** — page through the Clients parsed from the current page with the
+- **Book** — page through the Clients parsed from the current page with the
   carousel; exactly one Client owns the Booking (the attach checkbox). Save
   writes all Clients plus the one Booking, and Calendar/PDF act on the owner.
 - **Share** — post a Booking you don't want to the Leedz marketplace, or
@@ -79,7 +79,7 @@ The extension sidebar has four pages, switched from the hamburger menu:
 
 ```
 client/           Chrome extension (vanilla ES6 modules, no build step)
-  js/pages/       Startup, Booker, Share, Outreach (all extend Page/DataPage)
+  js/pages/       Startup, Book, Share, Outreach (all extend Page/DataPage)
   js/db/          REST client for the Leedz Server
   DOCS/           VALUE_PROP.md - runtime business identity
 server/           Node/Express + Prisma over SQLite
@@ -91,7 +91,7 @@ server/           Node/Express + Prisma over SQLite
 
 ### Architecture notes
 
-**DataPage universal workflow.** Booker, Share, and Outreach all extend
+**DataPage universal workflow.** Book, Share, and Outreach all extend
 `DataPage`, which runs the same sequence on every page: clear UI → load cached
 state → preliminary identity parse → search the database by email → render and
 **stop** if the Client is already known → otherwise run the full LLM parse.

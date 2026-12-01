@@ -122,21 +122,34 @@ class Parser {
         };
 
         return new Promise((resolve) => {
+            // OUTER TIMEOUT (2026-08-17, "hanging forever" fix): MV3 can kill the
+            // background service worker mid-fetch, and then this callback NEVER
+            // fires -- the spinner spun forever with no error. The background has
+            // its own 90s fetch abort; this 100s backstop catches the worker
+            // dying entirely.
+            let settled = false;
+            const finish = (value) => { if (!settled) { settled = true; resolve(value); } };
+            const timer = setTimeout(() => {
+                console.error('[LLM] no response from background after 100s - giving up');
+                finish(null);
+            }, 100000);
             try {
                 chrome.runtime.sendMessage(
                     { type: 'leedz_llm_request', request: llmRequest },
                     (response) => {
+                        clearTimeout(timer);
                         if (chrome.runtime.lastError) {
                             console.error('Chrome runtime error:', chrome.runtime.lastError.message);
-                            resolve(null);
+                            finish(null);
                         } else {
-                            resolve(response);
+                            finish(response);
                         }
                     }
                 );
             } catch (error) {
+                clearTimeout(timer);
                 console.error('Exception sending message:', error);
-                resolve(null);
+                finish(null);
             }
         });
     }
@@ -168,19 +181,69 @@ class Parser {
      * @param {string} content - Raw LLM response content (may include markdown)
      * @returns {Object|null} - Structured object with Client, Booking, Config properties or null if parsing fails
      */
+    /**
+     * Best-effort JSON extraction from a model response (base method -- all
+     * parsers share it; the repair path in gmail_parser reuses it too).
+     * Tries the greedy {...} span, then a brace-balanced prefix, then a
+     * TRUNCATION REPAIR (2026-08-17, West Covina test): a max_tokens cutoff
+     * leaves an UNCLOSED object -- cut back to the last complete top-level
+     * "key": value pair and close the brace, so a truncated tail costs one
+     * field instead of the entire extraction.
+     * @param {string} raw - raw model text
+     * @returns {Object|null}
+     */
+    _salvageJson(raw) {
+        const text = String(raw == null ? '' : raw)
+            .replace(/```json/gi, '')
+            .replace(/```/g, '')
+            .trim();
+
+        const start = text.indexOf('{');
+        if (start === -1) return null;
+
+        const attempts = [];
+        const last = text.lastIndexOf('}');
+        if (last > start) attempts.push(text.slice(start, last + 1));
+
+        let depth = 0, inStr = false, esc = false;
+        for (let i = start; i < text.length; i++) {
+            const ch = text[i];
+            if (esc) { esc = false; continue; }
+            if (ch === '\\') { esc = true; continue; }
+            if (ch === '"') { inStr = !inStr; continue; }
+            if (inStr) continue;
+            if (ch === '{') depth++;
+            else if (ch === '}' && --depth === 0) { attempts.push(text.slice(start, i + 1)); break; }
+        }
+
+        let lastComplete = -1;
+        depth = 0; inStr = false; esc = false;
+        for (let i = start; i < text.length; i++) {
+            const ch = text[i];
+            if (esc) { esc = false; continue; }
+            if (ch === '\\') { esc = true; continue; }
+            if (ch === '"') { inStr = !inStr; continue; }
+            if (inStr) continue;
+            if (ch === '{' || ch === '[') depth++;
+            else if (ch === '}' || ch === ']') depth--;
+            else if (ch === ',' && depth === 1) lastComplete = i;
+        }
+        if (lastComplete > start) attempts.push(text.slice(start, lastComplete) + '}');
+
+        for (const candidate of attempts) {
+            try { return JSON.parse(candidate); } catch (e) { /* try the next shape */ }
+        }
+        return null;
+    }
+
     _parseLLMResponse(content) {
         try {
-            // Handle markdown code blocks: ```json {...} ```
-            let jsonText = content;
+            // Truncation-tolerant JSON extraction (2026-08-17): the old
+            // match(/\{[\s\S]*\}/) demanded a closing brace, so a max_tokens
+            // cutoff discarded a PERFECT extraction (West Covina test).
+            const parsed = this._salvageJson(content);
 
-            // Remove markdown code block markers
-            jsonText = jsonText.replace(/```json\s*/g, '').replace(/```\s*$/g, '');
-
-            // Extract JSON object
-            const jsonMatch = jsonText.match(/\{[\s\S]*\}/);
-
-            if (jsonMatch) {
-                const parsed = JSON.parse(jsonMatch[0]);
+            if (parsed) {
 
                 // Map LLM fields to our structured state
                 const mapped = {

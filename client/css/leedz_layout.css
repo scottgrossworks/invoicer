@@ -123,8 +123,8 @@ html, body {
 /* APP LABEL COLOR VARIANTS (changes per page)       */
 /* ================================================== */
 
-/* Default booker page - dark green */
-.app-label.booker {
+/* Default book page - dark green */
+.app-label.book {
   background-color: darkgreen;
 }
 
@@ -147,9 +147,9 @@ html, body {
   max-height:650px;
 }
 
-/* Booker button wrapper - hidden by default */
-#booker-buttons {
-  display: none; /* Hidden by default - JavaScript shows when booker page is active */
+/* Book button wrapper - hidden by default */
+#book-buttons {
+  display: none; /* Hidden by default - JavaScript shows when book page is active */
 }
 
 /* Scrollable content section */
@@ -623,25 +623,25 @@ input.invalid {
   background-color: darkviolet;
 }
 
-#clearOutreachBtn {
+#clearWriteBtn {
   background-color: cornflowerblue;
 }
-#clearOutreachBtn:hover:not(:disabled) {
+#clearWriteBtn:hover:not(:disabled) {
   background-color: blue;
 }
 
-#writeOutreachBtn {
+#writeBtn {
   background-color: blueviolet;
 }
-#writeOutreachBtn:hover:not(:disabled) {
+#writeBtn:hover:not(:disabled) {
   background-color: darkviolet;
 }
 
 /* No rule = browser-default grey face = looks disabled (2026-07-24) */
-#emailOutreachBtn {
+#emailWriteBtn {
   background-color: #01ac56;
 }
-#emailOutreachBtn:hover:not(:disabled) {
+#emailWriteBtn:hover:not(:disabled) {
   background-color: #018a45;
 }
 
@@ -687,8 +687,8 @@ input.invalid {
   border-color: var(--LEEDZ_GREEN);
 }
 
-/* Outreach table styling when client found in DB */
-.outreach-table-from-db {
+/* Write-page table styling when client found in DB */
+.write-table-from-db {
   background-color: honeydew;
   border-color: var(--LEEDZ_GREEN);
 }
@@ -722,7 +722,7 @@ input.invalid {
 
 
 
-/* outreach button removed */
+/* write button removed */
 
 
 .check-icon {
@@ -731,7 +731,7 @@ input.invalid {
   vertical-align: middle;
 }
 
-.outreach-count {
+.write-count {
   color: white;
   font-size: 16px;
   font-weight: 600;
@@ -1657,7 +1657,7 @@ div.trade-selector-container {
 
 
 /* ==========================================
-   BOOKER: CLIENT CAROUSEL + OWNER ATTACHMENT
+   BOOK: CLIENT CAROUSEL + OWNER ATTACHMENT
    ========================================== */
 
 /* Carousel nav: ◀ Client N of M ▶ */
