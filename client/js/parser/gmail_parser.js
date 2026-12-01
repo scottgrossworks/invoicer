@@ -8,7 +8,7 @@
  * 4. Send the complete and accurate data to the LLM for processing.
  */
 import { EventParser } from './event_parser.js';
-import { verifyBookingExtraction } from '../utils/DateEvidence.js';
+import { verifyBookingExtraction, extractTimeRange } from '../utils/DateEvidence.js';
 import { loadConfig } from '../utils/ConfigLoader.js';
 import { isWeakIdentity } from '../utils/IdentityFilter.js';
 import { showToast, buildLLMErrorMessage } from '../logging.js';
@@ -324,6 +324,20 @@ class GmailParser extends EventParser {
         } else if (repaired) {
           console.warn('[GmailParser] repair returned an EMPTY result — keeping first-pass data (failed fields stay null)');
         }
+      }
+
+      // Procedural backstop: when the LLM's time is blank or was scrubbed (e.g. it
+      // returned "5:30 PM" for "1PM -5PM"), take the range straight from the email
+      // text. It is verbatim, so it is evidence-backed by construction.
+      const vb = verification.scrubbed.Booking || (verification.scrubbed.Booking = {});
+      if (!vb.startTime || !vb.endTime) {
+        const range = extractTimeRange(content);
+        const fmt = (t) => `${(t.hour % 12) || 12}:${String(t.minute).padStart(2, '0')} ${t.hour < 12 ? 'AM' : 'PM'}`;
+        if (!vb.startTime && range?.start) vb.startTime = fmt(range.start);
+        if (!vb.endTime && range?.end) vb.endTime = fmt(range.end);
+        verification.errors = verification.errors.filter(e => !(
+          (e === 'Booking.startTime' && vb.startTime) || (e === 'Booking.endTime' && vb.endTime)));
+        verification.ok = verification.errors.length === 0;
       }
 
       if (!verification.ok) {
