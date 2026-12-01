@@ -53,6 +53,9 @@ Context handoff for the next Claude session. Read this before touching the exten
 
 ## Known traps / where to look first
 
+- **Never read email bodies with `textContent`.** It drops line breaks, so `TIME: 2PM - 6PM` + `LOCATION:` became `6PMLOCATION`; the evidence verifier (`DateEvidence`) then blanked the **end time and date** on every multi-line email (fixed 2026-12-01 in `gmail_parser._extractThreadContent` → `innerText`). A blank end time with a filled start time = this bug.
+- **Verifier scrubs, backstop refills:** `verifyBookingExtraction` nulls any LLM date/time not found verbatim; `gmail_parser._sendToLLM` then refills blank start/end from `DateEvidence.extractTimeRange(content)`.
+
 - **MV3 service worker sleeps (~30s idle)** → dropped message replies. Any `await new Promise(r => chrome.*.sendMessage(msg, r))` MUST have a timeout + `chrome.runtime.lastError` check, or it hangs forever. `_sendLLMRequest` (parser.js) and `reloadParser` (Page.js) already do; replicate the pattern anywhere new.
 - **Chrome Local Network Access (Chrome ~138+)** blocks iframe/page fetches to `127.0.0.1`. Anything hitting localhost from the sidebar must go through `background.js`.
 - **`dist` vs source drift** is the #1 recurring cause of "I fixed it but it's still broken." Always `diff -q` after editing.

@@ -633,18 +633,17 @@ class GmailParser extends EventParser {
         // overlook it and the date-evidence verifier finds it verbatim.
         const subject = document.querySelector('h2.hP')?.textContent?.trim() || '';
         const subjectLine = subject ? `SUBJECT: ${subject}\n\n` : '';
+        // innerText, NOT textContent: textContent drops line breaks, gluing
+        // "TIME: 2PM - 6PM" to the next line ("6PMLOCATION") so the end time and
+        // date failed verification and were blanked. innerText keeps the lines
+        // as displayed. textContent is only a fallback if innerText is empty.
+        const textOf = (el) => (el.innerText || el.textContent || '').trim();
         const mainRegion = document.querySelector('[role="main"]');
         if (mainRegion) {
-          const mainContent = mainRegion.textContent.trim();
-          // console.log("EMAIL CONTENT:" + mainContent);
-          return subjectLine + mainContent;
-        
+          return subjectLine + textOf(mainRegion);
         } else {
-          
           const articles = document.querySelectorAll('[role="article"]');
-          const articleContent = Array.from(articles).map(a => a.textContent.trim()).join('\n\n');
-          //  console.log("ARTICLES:" + articleContent);
-          return articleContent;
+          return Array.from(articles).map(textOf).join('\n\n');
         }
 
     } catch (error) {
