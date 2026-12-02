@@ -4,6 +4,7 @@ import Client from './Client.js';
 import Booking from './Booking.js';
 import Config from './Config.js';
 import { logValidation } from '../logging.js';
+import { isBusinessIdentity } from '../utils/IdentityFilter.js';
 
 
 const CONFIG_JSON = 'leedz_config.json';
@@ -90,6 +91,16 @@ cleanFloat(value) {
 
         // Skip empty client objects
         if (!clientData || Object.keys(clientData).length === 0) {
+          continue;
+        }
+
+        // Never save the seller's own identity as a client. A client record
+        // carrying the seller's email matched every self-sent thread and showed
+        // the wrong client (the "Eddie Ibrahim" bug, 2026-12-01).
+        if (isBusinessIdentity(clientData, state.BusinessIdentity)) {
+          if (i === ownerIdx) {
+            throw new Error('Client validation failed: this client has YOUR email, phone or name. Change it to the client\'s own details, then Save.');
+          }
           continue;
         }
 
